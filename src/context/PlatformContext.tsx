@@ -13,7 +13,6 @@ import { supabaseDataService } from "@/services/supabaseDataService";
 import type {
   AcademicResource,
   ActivityEvent,
-  ActivityType,
   MembershipStatus,
   PlatformSettings,
   ResourceCategory,
@@ -402,12 +401,6 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({
       }
 
       setCurrentUser(res.profile);
-      await supabaseDataService.logActivity({
-        type: "profile_updated",
-        actorId: res.profile.id,
-        actorName: res.profile.fullName,
-        details: `${res.profile.fullName} updated their profile details.`,
-      });
       await refreshWorkspaceData();
 
       pushToast({
@@ -453,25 +446,6 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({
         });
         return { ok: false, message: res.message ?? "Action failed." };
       }
-
-      const typeMap: Record<MembershipStatus, ActivityType> = {
-        approved:
-          target.status === "suspended"
-            ? "member_reactivated"
-            : "member_approved",
-        rejected: "member_rejected",
-        suspended: "member_suspended",
-        pending: "registration_submitted",
-      };
-
-      await supabaseDataService.logActivity({
-        type: typeMap[nextStatus],
-        actorId: currentUser.id,
-        actorName: currentUser.fullName,
-        targetId: target.id,
-        targetName: target.fullName,
-        details: `${currentUser.fullName} set ${target.fullName} (${target.studentId}) status to ${nextStatus}.`,
-      });
 
       await refreshWorkspaceData();
 
@@ -532,15 +506,6 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({
         };
       }
 
-      await supabaseDataService.logActivity({
-        type: "resource_uploaded",
-        actorId: currentUser.id,
-        actorName: currentUser.fullName,
-        targetId: res.resource.id,
-        targetName: res.resource.title,
-        details: `${currentUser.fullName} uploaded "${res.resource.title}" (${res.resource.subject}, Sem ${res.resource.semester}).`,
-      });
-
       await refreshWorkspaceData();
 
       pushToast({
@@ -578,15 +543,6 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({
         return { ok: false, message: res.message ?? "Delete failed." };
       }
 
-      await supabaseDataService.logActivity({
-        type: "resource_removed",
-        actorId: currentUser.id,
-        actorName: currentUser.fullName,
-        targetId: target.id,
-        targetName: target.title,
-        details: `${currentUser.fullName} removed "${target.title}".`,
-      });
-
       await refreshWorkspaceData();
 
       pushToast({
@@ -616,12 +572,6 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({
       }
 
       setSettings(next);
-      await supabaseDataService.logActivity({
-        type: "settings_updated",
-        actorId: currentUser.id,
-        actorName: currentUser.fullName,
-        details: `${currentUser.fullName} updated community configuration settings.`,
-      });
       await refreshWorkspaceData();
 
       pushToast({

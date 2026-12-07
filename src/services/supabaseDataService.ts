@@ -215,25 +215,6 @@ export const supabaseDataService = {
     return (data as ActivityRow[]).map(mapActivity);
   },
 
-  async logActivity(input: {
-    type: ActivityType;
-    actorId: string;
-    actorName: string;
-    targetId?: string;
-    targetName?: string;
-    details: string;
-  }): Promise<void> {
-    if (!supabase) return;
-    await supabase.from("activity_logs").insert({
-      type: input.type,
-      actor_id: input.actorId,
-      actor_name: input.actorName,
-      target_id: input.targetId ?? null,
-      target_name: input.targetName ?? null,
-      details: input.details,
-    });
-  },
-
   async updateOwnProfile(
     userId: string,
     updates: {

@@ -41,5 +41,6 @@
 - [x] Connect `.env.local`, `@supabase/supabase-js`, `src/lib/supabase.ts`, `authService.ts`, and `supabaseDataService.ts`
 - [x] Create idempotent SQL schema, RLS policies, triggers, and private Storage bucket migration (`supabase/migrations/202612070001_initial_schema.sql`)
 - [x] Add `vercel.json` SPA routing config and remove prototype admin bypass
+- [x] Harden SQL triggers/RLS/grants (`202612070001_initial_schema.sql`) and verified single-account `promote_admin.sql`
 - [ ] Execute SQL migration in Supabase Dashboard → SQL Editor, promote admin via `supabase/promote_admin.sql`, and run live E2E + RLS verification
 - [ ] Push to GitHub and deploy to Vercel with production env vars & Supabase production Redirect URLs

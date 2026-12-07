@@ -57,8 +57,11 @@ export const RegisterPage: React.FC = () => {
       setError("Please enter a valid college email address.");
       return;
     }
-    if (studentId.trim().length < 4) {
-      setError("Please enter a valid Student ID / PRN.");
+    const normalizedPrn = studentId.trim().toUpperCase();
+    if (!/^[A-Z0-9_-]{4,32}$/.test(normalizedPrn)) {
+      setError(
+        "Student ID / PRN must be 4–32 characters using letters, numbers, hyphens, or underscores."
+      );
       return;
     }
     if (password.length < 8) {
