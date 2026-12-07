@@ -19,4 +19,8 @@ All notable changes to the **AIDS WALE** project will be documented in this file
 - Verified clean compilation via `tsc -b && vite build`.
 - Configured `.env.local` (excluded via `.gitignore`), installed `@supabase/supabase-js`, initialized `src/lib/supabase.ts` (`isSupabaseConfigured`, `supabase`, `verifySupabaseAuthConnection`), created `src/services/authService.ts`, and connected `PlatformContext` + `RegisterPage`, `LoginPage`, `ForgotPasswordPage`, and `ResetPasswordPage` to Supabase Auth.
 - Added `emailRedirectTo` (`${window.location.origin}/auth/callback`) to `authService.signUp()`, pinned Vite dev server to `http://localhost:5173` in `vite.config.ts`, and added `src/pages/AuthCallbackPage.tsx` (`/auth/callback`) to handle PKCE `code` exchange and hash-token email confirmations.
+- Initialized Git repository with initial backup commit (`d100a54`, `.env.local` excluded).
+- Created idempotent production SQL migration `supabase/migrations/202612070001_initial_schema.sql` (tables `profiles`, `resources`, `activity_logs`, `platform_settings`; signup/privilege-guard/uploader-sync triggers; strict RLS policies; private `academic-resources` Storage bucket) and `supabase/promote_admin.sql`.
+- Created `src/services/supabaseDataService.ts`, wired `PlatformContext` to DB-authoritative `public.profiles` + private Storage signed URLs, removed the prototype admin bypass from `LoginPage`, and added route-level `React.lazy` code-splitting in `src/App.tsx`.
+- Added database performance indexes in `supabase/migrations/202612070001_initial_schema.sql`, added `vercel.json` for Vercel SPA rewrites, and configured `manualChunks` in `vite.config.ts` (eliminating >500 kB bundle warnings).
 

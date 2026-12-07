@@ -6,15 +6,10 @@ import React, {
   useMemo,
   useState,
 } from "react";
-import { BRANCH_NAME } from "@/data/curriculum";
 import { isSupabaseConfigured, supabase } from "@/lib/supabase";
 import { authService } from "@/services/authService";
-import {
-  DEFAULT_SETTINGS,
-  localHash,
-  platformService,
-  ROOT_ADMIN_ACCOUNT,
-} from "@/services/platformService";
+import { DEFAULT_SETTINGS } from "@/services/platformService";
+import { supabaseDataService } from "@/services/supabaseDataService";
 import type {
   AcademicResource,
   ActivityEvent,
@@ -63,17 +58,14 @@ interface PlatformContextValue {
   activities: ActivityEvent[];
   settings: PlatformSettings;
   currentUser: User | null;
+  authLoading: boolean;
   supabaseConfigured: boolean;
   toasts: ToastItem[];
   pushToast: (toast: Omit<ToastItem, "id">) => void;
   dismissToast: (id: string) => void;
+  refreshWorkspaceData: () => Promise<void>;
   registerStudent: (payload: RegisterPayload) => Promise<ActionResult>;
-  loginUser: (
-    email: string,
-    password: string,
-    remember?: boolean
-  ) => Promise<ActionResult>;
-  loginAsAdminPreview: () => ActionResult;
+  loginUser: (email: string, password: string) => Promise<ActionResult>;
   logout: () => Promise<void>;
   sendPasswordReset: (email: string) => Promise<ActionResult>;
   resetPasswordForEmail: (
@@ -85,17 +77,16 @@ interface PlatformContextValue {
     division: string;
     academicYear: string;
     bio: string;
-  }) => ActionResult;
+  }) => Promise<ActionResult>;
   reviewMembership: (
     targetUserId: string,
     nextStatus: MembershipStatus
-  ) => ActionResult;
+  ) => Promise<ActionResult>;
   uploadResource: (
     payload: UploadResourcePayload
   ) => Promise<{ ok: boolean; message: string; resource?: AcademicResource }>;
-  deleteResource: (resourceId: string) => ActionResult;
-  updateSettings: (next: PlatformSettings) => void;
-  resetPrototypeWorkspace: () => void;
+  deleteResource: (resourceId: string) => Promise<ActionResult>;
+  updateSettings: (next: PlatformSettings) => Promise<ActionResult>;
 }
 
 const PlatformContext = createContext<PlatformContextValue | null>(null);
@@ -106,176 +97,109 @@ function makeId(prefix: string): string {
     .slice(2, 7)}`;
 }
 
-function readFileAsDataUrl(file: File): Promise<string | undefined> {
-  return new Promise((resolve) => {
-    // Inline data URL up to 2.5 MB for refresh-safe frontend preview; larger files use ObjectURL
-    if (file.size > 2.5 * 1024 * 1024) {
-      resolve(URL.createObjectURL(file));
-      return;
-    }
-    const reader = new FileReader();
-    reader.onload = () => {
-      resolve(typeof reader.result === "string" ? reader.result : undefined);
-    };
-    reader.onerror = () => resolve(URL.createObjectURL(file));
-    reader.readAsDataURL(file);
-  });
-}
-
 export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({
   children,
 }) => {
-  const [users, setUsers] = useState<User[]>(() => platformService.loadUsers());
-  const [resources, setResources] = useState<AcademicResource[]>(() =>
-    platformService.loadResources()
-  );
-  const [activities, setActivities] = useState<ActivityEvent[]>(() =>
-    platformService.loadActivities()
-  );
-  const [settings, setSettings] = useState<PlatformSettings>(() =>
-    platformService.loadSettings()
-  );
-  const [sessionUserId, setSessionUserId] = useState<string | null>(() =>
-    platformService.loadSessionUserId()
-  );
+  const [users, setUsers] = useState<User[]>([]);
+  const [resources, setResources] = useState<AcademicResource[]>([]);
+  const [activities, setActivities] = useState<ActivityEvent[]>([]);
+  const [settings, setSettings] = useState<PlatformSettings>(DEFAULT_SETTINGS);
+  const [currentUser, setCurrentUser] = useState<User | null>(null);
+  const [authLoading, setAuthLoading] = useState<boolean>(isSupabaseConfigured);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
-
-  useEffect(() => {
-    platformService.saveUsers(users);
-  }, [users]);
-
-  useEffect(() => {
-    platformService.saveResources(resources);
-  }, [resources]);
-
-  useEffect(() => {
-    platformService.saveActivities(activities);
-  }, [activities]);
-
-  useEffect(() => {
-    platformService.saveSettings(settings);
-  }, [settings]);
-
-  // Sync active Supabase Auth session when configured
-  useEffect(() => {
-    if (!supabase) return;
-
-    const syncSupabaseUser = (sbUser: {
-      id: string;
-      email?: string;
-      created_at?: string;
-      user_metadata?: Record<string, unknown>;
-    } | null) => {
-      if (!sbUser) return;
-      const meta = sbUser.user_metadata ?? {};
-      const email = (sbUser.email ?? "").toLowerCase();
-
-      setUsers((prev) => {
-        const existing = prev.find(
-          (u) => u.id === sbUser.id || u.email.toLowerCase() === email
-        );
-        if (existing) {
-          return prev;
-        }
-        const hydrated: User = {
-          id: sbUser.id,
-          fullName:
-            typeof meta.full_name === "string" && meta.full_name
-              ? meta.full_name
-              : email.split("@")[0] || "Student",
-          email,
-          studentId:
-            typeof meta.student_id === "string" && meta.student_id
-              ? meta.student_id
-              : "PENDING-ID",
-          branch: BRANCH_NAME,
-          division:
-            typeof meta.division === "string" ? meta.division : "SE-AIDS-A",
-          academicYear:
-            typeof meta.academic_year === "string"
-              ? meta.academic_year
-              : "2026-27",
-          role: meta.role === "admin" ? "admin" : "student",
-          status:
-            meta.status === "approved" ||
-            meta.status === "rejected" ||
-            meta.status === "suspended"
-              ? meta.status
-              : "pending",
-          bio: "",
-          createdAt: sbUser.created_at ?? new Date().toISOString(),
-          passwordHash: "supabase-auth",
-        };
-        return [hydrated, ...prev];
-      });
-
-      setSessionUserId((prevUid) => {
-        if (prevUid === ROOT_ADMIN_ACCOUNT.id) return prevUid;
-        platformService.saveSessionUserId(sbUser.id);
-        return sbUser.id;
-      });
-    };
-
-    supabase.auth.getSession().then(({ data }) => {
-      if (data.session?.user) {
-        syncSupabaseUser(data.session.user);
-      }
-    });
-
-    const {
-      data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event, session) => {
-      if (session?.user) {
-        syncSupabaseUser(session.user);
-      }
-    });
-
-    return () => {
-      subscription.unsubscribe();
-    };
-  }, []);
 
   const dismissToast = useCallback((id: string) => {
     setToasts((prev) => prev.filter((t) => t.id !== id));
   }, []);
 
-  const pushToast = useCallback(
-    (toast: Omit<ToastItem, "id">) => {
-      const id = makeId("toast");
-      setToasts((prev) => [...prev, { ...toast, id }]);
-      window.setTimeout(() => {
-        setToasts((prev) => prev.filter((t) => t.id !== id));
-      }, 4200);
+  const pushToast = useCallback((toast: Omit<ToastItem, "id">) => {
+    const id = makeId("toast");
+    setToasts((prev) => [...prev, { ...toast, id }]);
+    window.setTimeout(() => {
+      setToasts((prev) => prev.filter((t) => t.id !== id));
+    }, 4500);
+  }, []);
+
+  const refreshWorkspaceData = useCallback(async () => {
+    if (!supabase) return;
+    const [nextSettings, nextProfiles, nextResources, nextActivities] =
+      await Promise.all([
+        supabaseDataService.fetchSettings(),
+        supabaseDataService.fetchProfiles(),
+        supabaseDataService.fetchResources(),
+        supabaseDataService.fetchActivities(),
+      ]);
+
+    setSettings(nextSettings);
+    setUsers(nextProfiles);
+    setResources(nextResources);
+    setActivities(nextActivities);
+  }, []);
+
+  const loadAuthenticatedProfile = useCallback(
+    async (userId: string): Promise<User | null> => {
+      const { profile, error } = await supabaseDataService.fetchProfileById(
+        userId
+      );
+      if (error) {
+        pushToast({
+          title: "Database Schema Required",
+          description: error,
+          variant: "error",
+        });
+        return null;
+      }
+      setCurrentUser(profile);
+      await refreshWorkspaceData();
+      return profile;
     },
-    []
+    [pushToast, refreshWorkspaceData]
   );
 
-  const appendActivity = useCallback(
-    (
-      type: ActivityType,
-      actor: { id: string; name: string },
-      details: string,
-      target?: { id: string; name: string }
-    ) => {
-      const event: ActivityEvent = {
-        id: makeId("act"),
-        type,
-        actorId: actor.id,
-        actorName: actor.name,
-        targetId: target?.id,
-        targetName: target?.name,
-        details,
-        timestamp: new Date().toISOString(),
-      };
-      setActivities((prev) => [event, ...prev]);
-    },
-    []
-  );
+  // Sync Supabase Auth session & public.profiles (never trusts user_metadata for role/status)
+  useEffect(() => {
+    if (!supabase) {
+      setAuthLoading(false);
+      return;
+    }
 
-  const currentUser = useMemo(() => {
-    if (!sessionUserId) return null;
-    return users.find((u) => u.id === sessionUserId) ?? null;
-  }, [users, sessionUserId]);
+    let mounted = true;
+
+    const init = async () => {
+      setAuthLoading(true);
+      const nextSettings = await supabaseDataService.fetchSettings();
+      if (mounted) setSettings(nextSettings);
+
+      const { data } = await supabase!.auth.getSession();
+      if (mounted && data.session?.user) {
+        await loadAuthenticatedProfile(data.session.user.id);
+      } else if (mounted) {
+        setCurrentUser(null);
+      }
+      if (mounted) setAuthLoading(false);
+    };
+
+    init();
+
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (!mounted) return;
+      if (session?.user) {
+        loadAuthenticatedProfile(session.user.id);
+      } else {
+        setCurrentUser(null);
+        setUsers([]);
+        setResources([]);
+        setActivities([]);
+      }
+    });
+
+    return () => {
+      mounted = false;
+      subscription.unsubscribe();
+    };
+  }, [loadAuthenticatedProfile]);
 
   const students = useMemo(
     () => users.filter((u) => u.role === "student"),
@@ -304,6 +228,14 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({
 
   const registerStudent = useCallback(
     async (payload: RegisterPayload): Promise<ActionResult> => {
+      if (!authService.isReady()) {
+        return {
+          ok: false,
+          message:
+            "Supabase is not configured. Check VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY.",
+        };
+      }
+
       if (!settings.registrationOpen) {
         return {
           ok: false,
@@ -312,70 +244,21 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({
         };
       }
 
-      const normalizedEmail = payload.email.trim().toLowerCase();
-      const normalizedPrn = payload.studentId.trim().toUpperCase();
-
-      if (users.some((u) => u.email.toLowerCase() === normalizedEmail)) {
-        return {
-          ok: false,
-          message: "An account with this college email is already registered.",
-        };
+      const sbRes = await authService.signUp(payload);
+      if (!sbRes.ok) {
+        return { ok: false, message: sbRes.message };
       }
 
-      if (users.some((u) => u.studentId.toUpperCase() === normalizedPrn)) {
-        return {
-          ok: false,
-          message:
-            "This Student ID / PRN is already associated with an application.",
-        };
+      const requiresEmailConfirmation = !sbRes.data.session;
+      if (sbRes.data.session?.user) {
+        await loadAuthenticatedProfile(sbRes.data.session.user.id);
       }
-
-      let resolvedUserId = makeId("stu");
-      let requiresEmailConfirmation = false;
-
-      if (authService.isReady()) {
-        const sbRes = await authService.signUp(payload);
-        if (!sbRes.ok) {
-          return { ok: false, message: sbRes.message };
-        }
-        if (sbRes.data.user?.id) {
-          resolvedUserId = sbRes.data.user.id;
-        }
-        requiresEmailConfirmation = !sbRes.data.session;
-      }
-
-      const newUser: User = {
-        id: resolvedUserId,
-        fullName: payload.fullName.trim(),
-        email: normalizedEmail,
-        studentId: normalizedPrn,
-        branch: BRANCH_NAME,
-        division: payload.division,
-        academicYear: payload.academicYear,
-        role: "student",
-        status: "pending",
-        bio: "",
-        createdAt: new Date().toISOString(),
-        passwordHash: authService.isReady()
-          ? "supabase-auth"
-          : localHash(payload.password),
-      };
-
-      setUsers((prev) => [newUser, ...prev]);
-      setSessionUserId(newUser.id);
-      platformService.saveSessionUserId(newUser.id);
-
-      appendActivity(
-        "registration_submitted",
-        { id: newUser.id, name: newUser.fullName },
-        `${newUser.fullName} (${newUser.studentId}, ${newUser.division}) submitted membership application.`
-      );
 
       pushToast({
         title: "Application Submitted",
         description: requiresEmailConfirmation
-          ? "Check your email to confirm your address while awaiting admin approval."
-          : "Waiting for administrator approval.",
+          ? "Check your college email to verify your address while awaiting admin approval."
+          : "Your account is waiting for administrator approval.",
         variant: "success",
       });
 
@@ -383,140 +266,62 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({
         ok: true,
         message:
           "Your application has been submitted successfully. Your account is waiting for administrator approval.",
-        user: newUser,
       };
     },
-    [appendActivity, pushToast, settings.registrationOpen, users]
+    [loadAuthenticatedProfile, pushToast, settings.registrationOpen]
   );
 
   const loginUser = useCallback(
     async (email: string, password: string): Promise<ActionResult> => {
-      const normalizedEmail = email.trim().toLowerCase();
-
-      if (authService.isReady()) {
-        const sbRes = await authService.signIn(normalizedEmail, password);
-        if (!sbRes.ok) {
-          return { ok: false, message: sbRes.message };
-        }
-
-        const sbUser = sbRes.data.user;
-        const meta = sbUser.user_metadata ?? {};
-        const existing = users.find(
-          (u) =>
-            u.id === sbUser.id || u.email.toLowerCase() === normalizedEmail
-        );
-
-        const resolvedUser: User = existing ?? {
-          id: sbUser.id,
-          fullName:
-            typeof meta.full_name === "string" && meta.full_name
-              ? meta.full_name
-              : normalizedEmail.split("@")[0] || "Student",
-          email: normalizedEmail,
-          studentId:
-            typeof meta.student_id === "string" && meta.student_id
-              ? meta.student_id
-              : "PENDING-ID",
-          branch: BRANCH_NAME,
-          division:
-            typeof meta.division === "string" ? meta.division : "SE-AIDS-A",
-          academicYear:
-            typeof meta.academic_year === "string"
-              ? meta.academic_year
-              : "2026-27",
-          role: meta.role === "admin" ? "admin" : "student",
-          status:
-            meta.status === "approved" ||
-            meta.status === "rejected" ||
-            meta.status === "suspended"
-              ? meta.status
-              : "pending",
-          bio: "",
-          createdAt: sbUser.created_at ?? new Date().toISOString(),
-          passwordHash: "supabase-auth",
-        };
-
-        if (!existing) {
-          setUsers((prev) => [resolvedUser, ...prev]);
-        }
-
-        setSessionUserId(resolvedUser.id);
-        platformService.saveSessionUserId(resolvedUser.id);
-
-        pushToast({
-          title: `Signed in as ${resolvedUser.fullName}`,
-          description:
-            resolvedUser.role === "admin"
-              ? "Administrator session active."
-              : resolvedUser.status === "approved"
-                ? "Welcome back to AIDS WALE."
-                : `Account status: ${resolvedUser.status}.`,
-          variant: "success",
-        });
-
-        return {
-          ok: true,
-          message: "Signed in successfully.",
-          user: resolvedUser,
-        };
-      }
-
-      const found = users.find((u) => u.email.toLowerCase() === normalizedEmail);
-
-      if (!found) {
+      if (!authService.isReady()) {
         return {
           ok: false,
           message:
-            "No registered account found for that college email. Please register first.",
+            "Supabase is not configured. Check VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY.",
         };
       }
 
-      if (found.role === "admin") {
-        if (password !== "admin123" && found.passwordHash !== localHash(password)) {
-          return { ok: false, message: "Invalid administrator password." };
-        }
-      } else if (found.passwordHash !== localHash(password)) {
-        return { ok: false, message: "Incorrect password. Please try again." };
+      const normalizedEmail = email.trim().toLowerCase();
+      const sbRes = await authService.signIn(normalizedEmail, password);
+      if (!sbRes.ok) {
+        return { ok: false, message: sbRes.message };
       }
 
-      setSessionUserId(found.id);
-      platformService.saveSessionUserId(found.id);
+      const profile = await loadAuthenticatedProfile(sbRes.data.user.id);
+      if (!profile) {
+        return {
+          ok: false,
+          message:
+            "Signed in to Auth, but no profile record was found in public.profiles. Ensure the database schema migration has been executed.",
+        };
+      }
 
       pushToast({
-        title: `Signed in as ${found.fullName}`,
+        title: `Signed in as ${profile.fullName}`,
         description:
-          found.role === "admin"
+          profile.role === "admin"
             ? "Administrator session active."
-            : found.status === "approved"
+            : profile.status === "approved"
               ? "Welcome back to AIDS WALE."
-              : `Account status: ${found.status}.`,
+              : `Account status: ${profile.status}.`,
         variant: "success",
       });
 
-      return { ok: true, message: "Signed in successfully.", user: found };
+      return {
+        ok: true,
+        message: "Signed in successfully.",
+        user: profile,
+      };
     },
-    [pushToast, users]
+    [loadAuthenticatedProfile, pushToast]
   );
-
-  const loginAsAdminPreview = useCallback((): ActionResult => {
-    const admin =
-      users.find((u) => u.id === ROOT_ADMIN_ACCOUNT.id) ?? ROOT_ADMIN_ACCOUNT;
-    setSessionUserId(admin.id);
-    platformService.saveSessionUserId(admin.id);
-
-    pushToast({
-      title: "Administrator Session Active",
-      description: "Frontend preview admin mode enabled.",
-      variant: "success",
-    });
-
-    return { ok: true, message: "Administrator signed in.", user: admin };
-  }, [pushToast, users]);
 
   const logout = useCallback(async () => {
     await authService.signOut();
-    setSessionUserId(null);
-    platformService.saveSessionUserId(null);
+    setCurrentUser(null);
+    setUsers([]);
+    setResources([]);
+    setActivities([]);
     pushToast({
       title: "Logged out",
       description: "Your session has been cleared.",
@@ -525,142 +330,106 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({
 
   const sendPasswordReset = useCallback(
     async (email: string): Promise<ActionResult> => {
-      const normalizedEmail = email.trim().toLowerCase();
-      if (authService.isReady()) {
-        const sbRes = await authService.sendPasswordReset(normalizedEmail);
-        if (!sbRes.ok) {
-          return { ok: false, message: sbRes.message };
-        }
-        pushToast({
-          title: "Recovery Email Sent",
-          description: `Check ${normalizedEmail} for the Supabase password reset link.`,
-          variant: "success",
-        });
+      if (!authService.isReady()) {
         return {
-          ok: true,
-          message: `Password reset email sent to ${normalizedEmail}.`,
+          ok: false,
+          message: "Supabase is not configured.",
         };
       }
 
+      const normalizedEmail = email.trim().toLowerCase();
+      const sbRes = await authService.sendPasswordReset(normalizedEmail);
+      if (!sbRes.ok) {
+        return { ok: false, message: sbRes.message };
+      }
+      pushToast({
+        title: "Recovery Email Sent",
+        description: `Check ${normalizedEmail} for the password reset link.`,
+        variant: "success",
+      });
       return {
         ok: true,
-        message: `Local preview recovery ready for ${normalizedEmail}.`,
+        message: `Password reset email sent to ${normalizedEmail}.`,
       };
     },
     [pushToast]
   );
 
   const resetPasswordForEmail = useCallback(
-    async (email: string, newPassword: string): Promise<ActionResult> => {
-      if (authService.isReady()) {
-        const sbRes = await authService.updatePassword(newPassword);
-        if (!sbRes.ok) {
-          return { ok: false, message: sbRes.message };
-        }
-        pushToast({
-          title: "Password Updated",
-          description: "Your Supabase password has been updated.",
-          variant: "success",
-        });
-        return { ok: true, message: "Password updated successfully." };
+    async (_email: string, newPassword: string): Promise<ActionResult> => {
+      if (!authService.isReady()) {
+        return { ok: false, message: "Supabase is not configured." };
       }
-
-      const normalizedEmail = email.trim().toLowerCase();
-      const target = users.find(
-        (u) => u.email.toLowerCase() === normalizedEmail && u.role === "student"
-      );
-      if (!target) {
-        return {
-          ok: false,
-          message: "No student account matches that college email address.",
-        };
+      const sbRes = await authService.updatePassword(newPassword);
+      if (!sbRes.ok) {
+        return { ok: false, message: sbRes.message };
       }
-
-      setUsers((prev) =>
-        prev.map((u) =>
-          u.id === target.id
-            ? { ...u, passwordHash: localHash(newPassword) }
-            : u
-        )
-      );
-
       pushToast({
         title: "Password Updated",
-        description: "You can now log in with your new password.",
+        description: "Your password has been updated securely.",
         variant: "success",
       });
-
       return { ok: true, message: "Password updated successfully." };
     },
-    [pushToast, users]
+    [pushToast]
   );
 
   const updateOwnProfile = useCallback(
-    (updates: {
+    async (updates: {
       fullName: string;
       division: string;
       academicYear: string;
       bio: string;
-    }): ActionResult => {
+    }): Promise<ActionResult> => {
       if (!currentUser) {
         return { ok: false, message: "Authentication required." };
       }
-
-      const cleanName = updates.fullName.trim();
-      if (!cleanName) {
+      if (!updates.fullName.trim()) {
         return { ok: false, message: "Full name cannot be empty." };
       }
 
-      setUsers((prev) =>
-        prev.map((u) =>
-          u.id === currentUser.id
-            ? {
-                ...u,
-                fullName: cleanName,
-                division: updates.division,
-                academicYear: updates.academicYear,
-                bio: updates.bio.trim(),
-              }
-            : u
-        )
+      const res = await supabaseDataService.updateOwnProfile(
+        currentUser.id,
+        updates
       );
+      if (!res.ok || !res.profile) {
+        pushToast({
+          title: "Update Failed",
+          description: res.message ?? "Could not update profile.",
+          variant: "error",
+        });
+        return { ok: false, message: res.message ?? "Update failed." };
+      }
 
-      // Keep uploader attribution synchronized across resources uploaded by this user
-      setResources((prev) =>
-        prev.map((r) =>
-          r.uploadedById === currentUser.id
-            ? {
-                ...r,
-                uploadedByName: cleanName,
-                uploadedByDivision: updates.division,
-              }
-            : r
-        )
-      );
-
-      appendActivity(
-        "profile_updated",
-        { id: currentUser.id, name: cleanName },
-        `${cleanName} updated their profile details.`
-      );
+      setCurrentUser(res.profile);
+      await supabaseDataService.logActivity({
+        type: "profile_updated",
+        actorId: res.profile.id,
+        actorName: res.profile.fullName,
+        details: `${res.profile.fullName} updated their profile details.`,
+      });
+      await refreshWorkspaceData();
 
       pushToast({
         title: "Profile Saved",
         description: "Your permitted account details were updated.",
         variant: "success",
       });
-
-      return { ok: true, message: "Profile updated." };
+      return { ok: true, message: "Profile updated.", user: res.profile };
     },
-    [appendActivity, currentUser, pushToast]
+    [currentUser, pushToast, refreshWorkspaceData]
   );
 
   const reviewMembership = useCallback(
-    (targetUserId: string, nextStatus: MembershipStatus): ActionResult => {
+    async (
+      targetUserId: string,
+      nextStatus: MembershipStatus
+    ): Promise<ActionResult> => {
       if (!currentUser || currentUser.role !== "admin") {
         return {
           ok: false,
-          message: "Unauthorized: only the administrator can modify membership status.",
+          message:
+            "Unauthorized: only the administrator can modify membership status.",
         };
       }
 
@@ -671,19 +440,19 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({
         return { ok: false, message: "Student record not found." };
       }
 
-      const now = new Date().toISOString();
-      setUsers((prev) =>
-        prev.map((u) =>
-          u.id === targetUserId
-            ? {
-                ...u,
-                status: nextStatus,
-                approvedAt: nextStatus === "approved" ? now : u.approvedAt,
-                reviewedBy: currentUser.fullName,
-              }
-            : u
-        )
+      const res = await supabaseDataService.reviewMembership(
+        targetUserId,
+        nextStatus,
+        currentUser.fullName
       );
+      if (!res.ok) {
+        pushToast({
+          title: "Action Failed",
+          description: res.message ?? "Database rejected status change.",
+          variant: "error",
+        });
+        return { ok: false, message: res.message ?? "Action failed." };
+      }
 
       const typeMap: Record<MembershipStatus, ActivityType> = {
         approved:
@@ -695,17 +464,24 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({
         pending: "registration_submitted",
       };
 
-      appendActivity(
-        typeMap[nextStatus],
-        { id: currentUser.id, name: currentUser.fullName },
-        `${currentUser.fullName} set ${target.fullName} (${target.studentId}) status to ${nextStatus}.`,
-        { id: target.id, name: target.fullName }
-      );
+      await supabaseDataService.logActivity({
+        type: typeMap[nextStatus],
+        actorId: currentUser.id,
+        actorName: currentUser.fullName,
+        targetId: target.id,
+        targetName: target.fullName,
+        details: `${currentUser.fullName} set ${target.fullName} (${target.studentId}) status to ${nextStatus}.`,
+      });
+
+      await refreshWorkspaceData();
 
       pushToast({
         title: `Member ${nextStatus}`,
         description: `${target.fullName} is now ${nextStatus}.`,
-        variant: nextStatus === "rejected" || nextStatus === "suspended" ? "error" : "success",
+        variant:
+          nextStatus === "rejected" || nextStatus === "suspended"
+            ? "error"
+            : "success",
       });
 
       return {
@@ -713,7 +489,7 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({
         message: `${target.fullName} marked as ${nextStatus}.`,
       };
     },
-    [appendActivity, currentUser, pushToast, users]
+    [currentUser, pushToast, refreshWorkspaceData, users]
   );
 
   const uploadResource = useCallback(
@@ -745,53 +521,45 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({
         };
       }
 
-      const fileUrl = await readFileAsDataUrl(payload.file);
-
-      const newResource: AcademicResource = {
-        id: makeId("res"),
-        title: payload.title.trim(),
-        description: payload.description.trim(),
-        semester: payload.semester,
-        subject: payload.subject,
-        unit: payload.unit,
-        category: payload.category,
-        academicYear: payload.academicYear,
-        fileName: payload.file.name,
-        fileType: "PDF",
-        fileSizeBytes: payload.file.size,
-        fileUrl,
-        uploadedById: currentUser.id,
-        uploadedByName: currentUser.fullName,
-        uploadedByDivision: currentUser.division,
-        uploadedAt: new Date().toISOString(),
-      };
-
-      setResources((prev) => [newResource, ...prev]);
-
-      appendActivity(
-        "resource_uploaded",
-        { id: currentUser.id, name: currentUser.fullName },
-        `${currentUser.fullName} uploaded "${newResource.title}" (${newResource.subject}, Sem ${newResource.semester}).`,
-        { id: newResource.id, name: newResource.title }
+      const res = await supabaseDataService.uploadResource(
+        currentUser.id,
+        payload
       );
+      if (!res.ok || !res.resource) {
+        return {
+          ok: false,
+          message: res.message ?? "Upload failed.",
+        };
+      }
+
+      await supabaseDataService.logActivity({
+        type: "resource_uploaded",
+        actorId: currentUser.id,
+        actorName: currentUser.fullName,
+        targetId: res.resource.id,
+        targetName: res.resource.title,
+        details: `${currentUser.fullName} uploaded "${res.resource.title}" (${res.resource.subject}, Sem ${res.resource.semester}).`,
+      });
+
+      await refreshWorkspaceData();
 
       pushToast({
         title: "Resource Published",
-        description: `"${newResource.title}" is now visible in the library.`,
+        description: `"${res.resource.title}" is now visible in the library.`,
         variant: "success",
       });
 
       return {
         ok: true,
         message: "Resource uploaded successfully.",
-        resource: newResource,
+        resource: res.resource,
       };
     },
-    [appendActivity, currentUser, pushToast, settings.maxUploadSizeMb]
+    [currentUser, pushToast, refreshWorkspaceData, settings.maxUploadSizeMb]
   );
 
   const deleteResource = useCallback(
-    (resourceId: string): ActionResult => {
+    async (resourceId: string): Promise<ActionResult> => {
       if (!currentUser) {
         return { ok: false, message: "Authentication required." };
       }
@@ -800,27 +568,26 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({
         return { ok: false, message: "Resource not found." };
       }
 
-      const canDelete =
-        currentUser.role === "admin" || target.uploadedById === currentUser.id;
-      if (!canDelete) {
-        return {
-          ok: false,
-          message: "You can only remove resources you uploaded.",
-        };
+      const res = await supabaseDataService.deleteResource(target);
+      if (!res.ok) {
+        pushToast({
+          title: "Delete Failed",
+          description: res.message ?? "Could not delete resource.",
+          variant: "error",
+        });
+        return { ok: false, message: res.message ?? "Delete failed." };
       }
 
-      if (target.fileUrl?.startsWith("blob:")) {
-        URL.revokeObjectURL(target.fileUrl);
-      }
+      await supabaseDataService.logActivity({
+        type: "resource_removed",
+        actorId: currentUser.id,
+        actorName: currentUser.fullName,
+        targetId: target.id,
+        targetName: target.title,
+        details: `${currentUser.fullName} removed "${target.title}".`,
+      });
 
-      setResources((prev) => prev.filter((r) => r.id !== resourceId));
-
-      appendActivity(
-        "resource_removed",
-        { id: currentUser.id, name: currentUser.fullName },
-        `${currentUser.fullName} removed "${target.title}".`,
-        { id: target.id, name: target.title }
-      );
+      await refreshWorkspaceData();
 
       pushToast({
         title: "Resource Removed",
@@ -829,40 +596,43 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({
 
       return { ok: true, message: "Resource removed." };
     },
-    [appendActivity, currentUser, pushToast, resources]
+    [currentUser, pushToast, refreshWorkspaceData, resources]
   );
 
   const updateSettings = useCallback(
-    (next: PlatformSettings) => {
-      if (!currentUser || currentUser.role !== "admin") return;
+    async (next: PlatformSettings): Promise<ActionResult> => {
+      if (!currentUser || currentUser.role !== "admin") {
+        return { ok: false, message: "Administrator authorization required." };
+      }
+
+      const res = await supabaseDataService.updateSettings(next);
+      if (!res.ok) {
+        pushToast({
+          title: "Settings Update Failed",
+          description: res.message ?? "Could not save settings.",
+          variant: "error",
+        });
+        return { ok: false, message: res.message ?? "Update failed." };
+      }
+
       setSettings(next);
-      appendActivity(
-        "settings_updated",
-        { id: currentUser.id, name: currentUser.fullName },
-        `${currentUser.fullName} updated community configuration settings.`
-      );
+      await supabaseDataService.logActivity({
+        type: "settings_updated",
+        actorId: currentUser.id,
+        actorName: currentUser.fullName,
+        details: `${currentUser.fullName} updated community configuration settings.`,
+      });
+      await refreshWorkspaceData();
+
       pushToast({
         title: "Settings Updated",
-        description: "Platform rules saved locally.",
+        description: "Platform rules saved to Supabase.",
         variant: "success",
       });
+      return { ok: true, message: "Settings updated." };
     },
-    [appendActivity, currentUser, pushToast]
+    [currentUser, pushToast, refreshWorkspaceData]
   );
-
-  const resetPrototypeWorkspace = useCallback(() => {
-    platformService.resetAllLocalData();
-    const freshUsers = platformService.loadUsers();
-    setUsers(freshUsers);
-    setResources([]);
-    setActivities([]);
-    setSettings(DEFAULT_SETTINGS);
-    setSessionUserId(null);
-    pushToast({
-      title: "Prototype Data Cleared",
-      description: "All local registrations, uploads, and logs were reset.",
-    });
-  }, [pushToast]);
 
   const value: PlatformContextValue = {
     users,
@@ -875,13 +645,14 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({
     activities,
     settings,
     currentUser,
+    authLoading,
     supabaseConfigured: isSupabaseConfigured,
     toasts,
     pushToast,
     dismissToast,
+    refreshWorkspaceData,
     registerStudent,
     loginUser,
-    loginAsAdminPreview,
     logout,
     sendPasswordReset,
     resetPasswordForEmail,
@@ -890,7 +661,6 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({
     uploadResource,
     deleteResource,
     updateSettings,
-    resetPrototypeWorkspace,
   };
 
   return (
@@ -907,4 +677,3 @@ export function usePlatform(): PlatformContextValue {
   }
   return ctx;
 }
-

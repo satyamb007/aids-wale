@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { usePlatform } from "@/context/PlatformContext";
+import { supabaseDataService } from "@/services/supabaseDataService";
 import type { AcademicResource } from "@/types";
 
 export function useResourceActions() {
@@ -10,20 +11,45 @@ export function useResourceActions() {
     null
   );
 
-  const handleDownload = (resource: AcademicResource) => {
-    if (!resource.fileUrl) {
+  const resolveSignedUrl = async (
+    resource: AcademicResource
+  ): Promise<string | null> => {
+    if (resource.fileUrl) return resource.fileUrl;
+    if (resource.filePath) {
+      return supabaseDataService.getSignedResourceUrl(resource.filePath);
+    }
+    return null;
+  };
+
+  const openPreview = async (resource: AcademicResource) => {
+    const signedUrl = await resolveSignedUrl(resource);
+    if (!signedUrl) {
       pushToast({
-        title: "Download Unavailable in Local Preview",
-        description:
-          "File binary exceeds browser storage retention; re-upload or connect backend storage.",
+        title: "Preview Unavailable",
+        description: "Unable to generate a secure signed preview URL.",
+        variant: "error",
+      });
+      return;
+    }
+    setPreviewResource({ ...resource, fileUrl: signedUrl });
+  };
+
+  const handleDownload = async (resource: AcademicResource) => {
+    const signedUrl = await resolveSignedUrl(resource);
+    if (!signedUrl) {
+      pushToast({
+        title: "Download Unavailable",
+        description: "Unable to generate a secure download link.",
         variant: "error",
       });
       return;
     }
 
     const link = document.createElement("a");
-    link.href = resource.fileUrl;
+    link.href = signedUrl;
     link.download = resource.fileName || `${resource.title}.pdf`;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -35,9 +61,9 @@ export function useResourceActions() {
     });
   };
 
-  const confirmDelete = () => {
+  const confirmDelete = async () => {
     if (!deleteTarget) return;
-    deleteResource(deleteTarget.id);
+    await deleteResource(deleteTarget.id);
     if (previewResource?.id === deleteTarget.id) {
       setPreviewResource(null);
     }
@@ -46,11 +72,16 @@ export function useResourceActions() {
 
   return {
     previewResource,
-    setPreviewResource,
+    setPreviewResource: (res: AcademicResource | null) => {
+      if (res === null) {
+        setPreviewResource(null);
+      } else {
+        void openPreview(res);
+      }
+    },
     deleteTarget,
     setDeleteTarget,
     handleDownload,
     confirmDelete,
   };
 }
-

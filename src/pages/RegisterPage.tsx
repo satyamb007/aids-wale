@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { AlertCircle, Eye, EyeOff, Lock, ShieldAlert, UserPlus } from "lucide-react";
 import { ConstellationGrid } from "@/components/constellation-grid";
@@ -14,8 +14,20 @@ import { usePlatform } from "@/context/PlatformContext";
 import { BRANCH_NAME } from "@/data/curriculum";
 
 export const RegisterPage: React.FC = () => {
-  const { settings, registerStudent, supabaseConfigured } = usePlatform();
+  const { settings, registerStudent, supabaseConfigured, currentUser, authLoading } =
+    usePlatform();
   const navigate = useNavigate();
+
+  useEffect(() => {
+    if (!authLoading && currentUser) {
+      if (currentUser.role === "admin") navigate("/admin", { replace: true });
+      else if (currentUser.status === "approved")
+        navigate("/dashboard", { replace: true });
+      else if (currentUser.status === "pending")
+        navigate("/pending-approval", { replace: true });
+      else navigate("/access-denied", { replace: true });
+    }
+  }, [authLoading, currentUser, navigate]);
 
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");

@@ -37,6 +37,9 @@
 - [x] Implement full application inspection modal, Approve/Reject/Suspend/Reactivate workflows, and content moderation
 
 ## Phase 7 & 8 — Verification, Responsiveness & QA
-- [x] Verify TypeScript (`tsc -b`), production build (`vite build`), and clean bundle output
-- [x] Connect `.env.local`, `@supabase/supabase-js`, `src/lib/supabase.ts`, `authService.ts`, and Supabase Auth flows
-- [ ] Run interactive browser QA across Desktop, Tablet, and Mobile viewports and connect Supabase database schema + storage when ready
+- [x] Verify TypeScript (`tsc -b`), production build (`vite build`), and optimized chunk splitting
+- [x] Connect `.env.local`, `@supabase/supabase-js`, `src/lib/supabase.ts`, `authService.ts`, and `supabaseDataService.ts`
+- [x] Create idempotent SQL schema, RLS policies, triggers, and private Storage bucket migration (`supabase/migrations/202612070001_initial_schema.sql`)
+- [x] Add `vercel.json` SPA routing config and remove prototype admin bypass
+- [ ] Execute SQL migration in Supabase Dashboard → SQL Editor, promote admin via `supabase/promote_admin.sql`, and run live E2E + RLS verification
+- [ ] Push to GitHub and deploy to Vercel with production env vars & Supabase production Redirect URLs

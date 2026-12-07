@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { supabase } from "@/lib/supabase";
 import { authService } from "@/services/authService";
+import { supabaseDataService } from "@/services/supabaseDataService";
 
 export const AuthCallbackPage: React.FC = () => {
   const [searchParams] = useSearchParams();
@@ -73,13 +74,16 @@ export const AuthCallbackPage: React.FC = () => {
 
       const user = data.session?.user;
       if (!user) {
-        // Email confirmed without active browser session (or opened in a different browser)
         setState("confirmed");
         setMessage(
           "Email verified. Please sign in with your college email and password to check your approval status."
         );
         return;
       }
+
+      // Always resolve role & status from public.profiles (never user_metadata)
+      const { profile } = await supabaseDataService.fetchProfileById(user.id);
+      if (!active) return;
 
       setState("confirmed");
       setMessage("Email verified successfully. Redirecting to your account...");
@@ -90,15 +94,14 @@ export const AuthCallbackPage: React.FC = () => {
           navigate("/reset-password", { replace: true });
           return;
         }
-        const meta = user.user_metadata ?? {};
-        const role = meta.role === "admin" ? "admin" : "student";
-        const status = typeof meta.status === "string" ? meta.status : "pending";
-
-        if (role === "admin") {
+        if (profile?.role === "admin") {
           navigate("/admin", { replace: true });
-        } else if (status === "approved") {
+        } else if (profile?.status === "approved") {
           navigate("/dashboard", { replace: true });
-        } else if (status === "rejected" || status === "suspended") {
+        } else if (
+          profile?.status === "rejected" ||
+          profile?.status === "suspended"
+        ) {
           navigate("/access-denied", { replace: true });
         } else {
           navigate("/pending-approval", { replace: true });

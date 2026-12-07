@@ -21,7 +21,7 @@ export interface User {
   createdAt: string;
   approvedAt?: string;
   reviewedBy?: string;
-  passwordHash: string; // Frontend-only local hash placeholder; backend must hash securely
+  passwordHash?: string;
 }
 
 export type ResourceCategory =
@@ -45,7 +45,8 @@ export interface AcademicResource {
   fileName: string;
   fileType: "PDF";
   fileSizeBytes: number;
-  fileUrl?: string; // Object URL or persisted data URL for uploaded PDF preview/download
+  filePath?: string; // Private Supabase Storage path
+  fileUrl?: string; // Signed URL or local preview URL
   uploadedById: string;
   uploadedByName: string; // Always resolved from authenticated uploader profile
   uploadedByDivision?: string;

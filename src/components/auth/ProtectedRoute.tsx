@@ -1,5 +1,6 @@
 import React from "react";
 import { Navigate } from "react-router-dom";
+import { Loader2 } from "lucide-react";
 import { usePlatform } from "@/context/PlatformContext";
 
 interface ProtectedRouteProps {
@@ -15,7 +16,18 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
   allowAuthenticated = false,
   children,
 }) => {
-  const { currentUser } = usePlatform();
+  const { currentUser, authLoading } = usePlatform();
+
+  if (authLoading) {
+    return (
+      <div className="flex min-h-screen flex-col items-center justify-center bg-[#050505] text-white">
+        <Loader2 className="h-7 w-7 animate-spin text-[#B6FF00]" />
+        <p className="mt-3 font-mono text-xs uppercase tracking-widest text-[#A1A1AA]">
+          Verifying Session...
+        </p>
+      </div>
+    );
+  }
 
   if (!currentUser) {
     return <Navigate to="/login" replace />;
@@ -26,7 +38,10 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
       return (
         <Navigate
           to="/access-denied"
-          state={{ reason: "Administrator authorization is required to access this control center." }}
+          state={{
+            reason:
+              "Administrator authorization is required to access this control center.",
+          }}
           replace
         />
       );
@@ -74,4 +89,3 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
 
   return <>{children}</>;
 };
-

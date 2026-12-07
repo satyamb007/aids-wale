@@ -33,9 +33,9 @@ export const ProfilePage: React.FC = () => {
     (r) => r.uploadedById === currentUser.id
   );
 
-  const handleSave = (e: React.FormEvent) => {
+  const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    updateOwnProfile({
+    await updateOwnProfile({
       fullName,
       division,
       academicYear,

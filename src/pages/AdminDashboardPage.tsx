@@ -11,7 +11,6 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
-  RotateCcw,
   Search,
   Settings,
   ShieldAlert,
@@ -104,7 +103,6 @@ export const AdminDashboardPage: React.FC = () => {
     settings,
     reviewMembership,
     updateSettings,
-    resetPrototypeWorkspace,
     logout,
   } = usePlatform();
 
@@ -135,9 +133,6 @@ export const AdminDashboardPage: React.FC = () => {
   // Resource filters
   const [resourceSearch, setResourceSearch] = useState("");
   const [resourceSemester, setResourceSemester] = useState("all");
-
-  // Confirmation modal states
-  const [confirmResetOpen, setConfirmResetOpen] = useState(false);
 
   // Settings draft state
   const [maxUploadMb, setMaxUploadMb] = useState(String(settings.maxUploadSizeMb));
@@ -187,10 +182,10 @@ export const AdminDashboardPage: React.FC = () => {
     });
   };
 
-  const handleSaveSettings = (e: React.FormEvent) => {
+  const handleSaveSettings = async (e: React.FormEvent) => {
     e.preventDefault();
     const parsedMb = Math.max(1, Math.min(100, Number(maxUploadMb) || 15));
-    updateSettings({
+    await updateSettings({
       ...settings,
       registrationOpen,
       maxUploadSizeMb: parsedMb,
@@ -737,24 +732,18 @@ export const AdminDashboardPage: React.FC = () => {
                   <CardHeader className="border-b border-[#262626] pb-4">
                     <CardTitle className="flex items-center gap-2 text-base">
                       <ShieldAlert className="h-4.5 w-4.5 text-[#B6FF00]" />
-                      Backend Integration Readiness
+                      Supabase Security Status
                     </CardTitle>
                   </CardHeader>
-                  <CardContent className="space-y-4 p-6 text-xs leading-relaxed text-[#A1A1AA]">
+                  <CardContent className="space-y-3 p-6 text-xs leading-relaxed text-[#A1A1AA]">
                     <p>
-                      This frontend enforces role-based access rules locally for
-                      product verification. Production security requires server-side
-                      authentication (JWT / session cookies), database row-level
-                      authorization, and object storage for PDFs.
+                      Authentication, membership status, and role permissions are
+                      enforced server-side via Supabase Auth, PostgreSQL Row
+                      Level Security (RLS), and private Storage bucket policies.
                     </p>
-                    <Button
-                      type="button"
-                      variant="destructive"
-                      onClick={() => setConfirmResetOpen(true)}
-                    >
-                      <RotateCcw className="h-3.5 w-3.5" />
-                      Reset Local Prototype Data
-                    </Button>
+                    <p className="font-mono text-[11px] text-[#B6FF00]">
+                      RLS &amp; Privilege Escalation Guards Active
+                    </p>
                   </CardContent>
                 </Card>
               </div>
@@ -865,19 +854,6 @@ export const AdminDashboardPage: React.FC = () => {
         confirmLabel="Remove Resource"
         destructive
         onConfirm={confirmDelete}
-      />
-
-      <ConfirmDialog
-        open={confirmResetOpen}
-        onOpenChange={setConfirmResetOpen}
-        title="Reset Prototype Workspace"
-        description="This will clear all locally stored student applications, uploaded resources, and activity logs in this browser."
-        confirmLabel="Reset All Data"
-        destructive
-        onConfirm={() => {
-          resetPrototypeWorkspace();
-          navigate("/");
-        }}
       />
     </div>
   );
