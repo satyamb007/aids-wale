@@ -1,0 +1,82 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-display: "Space Grotesk", "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  --color-background: #050505;
+  --color-surface: #101010;
+  --color-card: #121212;
+  --color-accent: #b6ff00;
+  --color-accent-soft: #9be000;
+  --color-border: #262626;
+  --color-muted: #a1a1aa;
+}
+
+@layer base {
+  :root {
+    color-scheme: dark;
+    --bg-primary: #050505;
+    --bg-secondary: #101010;
+    --bg-card: #121212;
+    --accent-primary: #b6ff00;
+    --accent-soft: rgba(182, 255, 0, 0.14);
+    --text-primary: #ffffff;
+    --text-secondary: #a1a1aa;
+    --border-subtle: #262626;
+    --border-active: rgba(182, 255, 0, 0.45);
+  }
+
+  html {
+    background-color: #050505;
+    color: #ffffff;
+    font-family: var(--font-sans);
+    scroll-behavior: smooth;
+  }
+
+  body {
+    background-color: #050505;
+    color: #ffffff;
+    overflow-x: hidden;
+    min-height: 100vh;
+  }
+
+  * {
+    border-color: #262626;
+  }
+}
+
+/* Custom subtle dark scrollbar */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: #050505;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #262626;
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #3f3f46;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
