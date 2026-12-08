@@ -293,9 +293,9 @@ export const RegisterPage: React.FC = () => {
             </form>
 
             <p className="mt-5 text-center text-xs text-[#A1A1AA]">
-              Already registered?{" "}
-              <Link to="/login" className="font-medium text-[#B6FF00] hover:underline">
-                Sign in here
+              Administrator?{" "}
+              <Link to="/admin/login" className="font-medium text-[#B6FF00] hover:underline">
+                Admin Portal
               </Link>
             </p>
           </CardContent>

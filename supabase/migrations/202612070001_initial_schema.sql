@@ -176,7 +176,10 @@ BEGIN
   END IF;
 
   v_student_id := upper(trim(COALESCE(NEW.raw_user_meta_data->>'student_id', '')));
-  IF char_length(v_student_id) < 4 OR char_length(v_student_id) > 32 OR v_student_id !~ '^[A-Z0-9_-]+$' THEN
+  IF v_student_id = '' AND COALESCE(NEW.raw_app_meta_data->>'provider', 'email') <> 'email' THEN
+    -- Safe placeholder ID for OAuth signups (remains unverified until admin review)
+    v_student_id := 'OAUTH-' || upper(substr(replace(NEW.id::text, '-', ''), 1, 10));
+  ELSIF char_length(v_student_id) < 4 OR char_length(v_student_id) > 32 OR v_student_id !~ '^[A-Z0-9_-]+$' THEN
     RAISE EXCEPTION 'Invalid Student ID / PRN format. Use 4-32 alphanumeric characters, hyphens, or underscores.';
   END IF;
 

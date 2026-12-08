@@ -83,8 +83,21 @@ export const AuthCallbackPage: React.FC = () => {
       }
 
       // Always resolve role & status from public.profiles (never user_metadata)
-      const { profile } = await supabaseDataService.fetchProfileById(user.id);
+      const { profile, error: profileError } =
+        await supabaseDataService.fetchProfileById(user.id);
       if (!active) return;
+
+      if (profileError) {
+        if (intent === "admin") {
+          await authService.signOut();
+        }
+        if (!active) return;
+        setState("error");
+        setMessage(
+          `Database profile lookup failed (${profileError}). Ensure the Supabase schema migration has been executed.`
+        );
+        return;
+      }
 
       if (intent === "admin" && profile?.role !== "admin") {
         await authService.signOut();
@@ -175,7 +188,7 @@ export const AuthCallbackPage: React.FC = () => {
 
             <div className="mt-6 flex flex-col justify-center gap-3 sm:flex-row">
               <Button asChild>
-                <Link to="/login">Go to Login</Link>
+                <Link to="/register">Apply for Membership</Link>
               </Button>
               <Button variant="secondary" asChild>
                 <Link to="/">Home</Link>

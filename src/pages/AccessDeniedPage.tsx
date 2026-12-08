@@ -58,7 +58,7 @@ export const AccessDeniedPage: React.FC = () => {
                 </Button>
               ) : (
                 <Button asChild>
-                  <Link to="/login">Sign In</Link>
+                  <Link to="/register">Apply for Membership</Link>
                 </Button>
               )}
             </div>

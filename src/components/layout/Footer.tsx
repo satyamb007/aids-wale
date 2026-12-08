@@ -73,18 +73,10 @@ export const Footer: React.FC = () => {
               </li>
               <li>
                 <Link
-                  to="/login"
+                  to="/admin/login"
                   className="transition-colors hover:text-[#B6FF00]"
                 >
-                  Student &amp; Admin Login
-                </Link>
-              </li>
-              <li>
-                <Link
-                  to="/forgot-password"
-                  className="transition-colors hover:text-[#B6FF00]"
-                >
-                  Forgot Password
+                  Admin Portal
                 </Link>
               </li>
               <li>
@@ -99,13 +91,14 @@ export const Footer: React.FC = () => {
           </div>
         </div>
 
-        <div className="mt-10 flex flex-col items-start justify-between gap-4 border-t border-[#262626] pt-6 text-xs text-[#A1A1AA] sm:flex-row sm:items-center">
+        <div className="mt-10 flex flex-col items-start justify-between gap-3 border-t border-[#262626] pt-6 text-xs text-[#A1A1AA] sm:flex-row sm:items-center">
           <p>
             © {new Date().getFullYear()} AIDS WALE · Department of AI &amp; Data
             Science.
           </p>
-          <p className="font-mono text-[11px] text-[#71717A]">
-            FRONTEND ARCHITECTURE · BACKEND AUTH &amp; DB INTEGRATION READY
+          <p className="font-mono text-xs tracking-wide text-[#A1A1AA]">
+            Created by{" "}
+            <span className="font-semibold text-[#B6FF00]">Satyam Birari</span>
           </p>
         </div>
       </div>

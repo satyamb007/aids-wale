@@ -89,9 +89,9 @@ export const PendingApprovalPage: React.FC = () => {
                 </Button>
               ) : (
                 <Button asChild>
-                  <Link to="/login">
+                  <Link to="/register">
                     <ShieldCheck className="h-4 w-4" />
-                    Sign In
+                    Apply for Membership
                   </Link>
                 </Button>
               )}

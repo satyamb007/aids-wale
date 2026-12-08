@@ -36,7 +36,7 @@ export const LandingPage: React.FC = () => {
   const hasLiveStats = approvedMembers.length > 0 || resources.length > 0;
   const recentResources = resources.slice(0, 3);
 
-  const exploreTarget = isApprovedOrAdmin ? "/notes" : "/login";
+  const exploreTarget = isApprovedOrAdmin ? "/notes" : "/register";
   const joinTarget =
     currentUser?.role === "admin"
       ? "/admin"
@@ -515,11 +515,8 @@ export const LandingPage: React.FC = () => {
                   <Link to={joinTarget}>
                     {isApprovedOrAdmin
                       ? "Go to Upload Portal"
-                      : "Register as Student"}
+                      : "Apply for Membership"}
                   </Link>
-                </Button>
-                <Button size="lg" variant="outline" asChild>
-                  <Link to="/login">Sign In</Link>
                 </Button>
               </div>
             </div>

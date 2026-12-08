@@ -30,7 +30,9 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
   }
 
   if (!currentUser) {
-    return <Navigate to="/login" replace />;
+    return (
+      <Navigate to={requireAdmin ? "/admin/login" : "/register"} replace />
+    );
   }
 
   if (requireAdmin) {

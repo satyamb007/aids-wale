@@ -141,14 +141,9 @@ export const Navbar: React.FC = () => {
         {/* Right Actions */}
         <div className="hidden items-center gap-2.5 md:flex">
           {!currentUser ? (
-            <>
-              <Button variant="ghost" asChild>
-                <Link to="/login">Login</Link>
-              </Button>
-              <Button asChild>
-                <Link to="/register">Join Community</Link>
-              </Button>
-            </>
+            <Button asChild>
+              <Link to="/register">Join Community</Link>
+            </Button>
           ) : (
             <>
               {isAdmin && (
@@ -227,18 +222,11 @@ export const Navbar: React.FC = () => {
 
           <div className="mt-4 flex flex-col gap-2 border-t border-[#262626] pt-4">
             {!currentUser ? (
-              <>
-                <Button variant="secondary" asChild className="w-full">
-                  <Link to="/login" onClick={() => setMobileOpen(false)}>
-                    Login
-                  </Link>
-                </Button>
-                <Button asChild className="w-full">
-                  <Link to="/register" onClick={() => setMobileOpen(false)}>
-                    Join Community
-                  </Link>
-                </Button>
-              </>
+              <Button asChild className="w-full">
+                <Link to="/register" onClick={() => setMobileOpen(false)}>
+                  Join Community
+                </Link>
+              </Button>
             ) : (
               <>
                 {currentUser.role === "student" && !isApprovedStudent && (

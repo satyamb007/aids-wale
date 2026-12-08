@@ -43,7 +43,7 @@ export const ResetPasswordPage: React.FC = () => {
       setError(res.message);
       return;
     }
-    navigate("/login");
+    navigate("/");
   };
 
   return (
@@ -128,8 +128,8 @@ export const ResetPasswordPage: React.FC = () => {
             </form>
 
             <p className="mt-4 text-center text-xs text-[#A1A1AA]">
-              <Link to="/login" className="text-[#B6FF00] hover:underline">
-                Return to Login
+              <Link to="/" className="text-[#B6FF00] hover:underline">
+                Return to Home
               </Link>
             </p>
           </CardContent>

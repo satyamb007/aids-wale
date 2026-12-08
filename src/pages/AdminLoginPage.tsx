@@ -140,10 +140,10 @@ export const AdminLoginPage: React.FC = () => {
                 <p className="text-center text-xs text-[#A1A1AA]">
                   Student member?{" "}
                   <Link
-                    to="/login"
+                    to="/register"
                     className="font-medium text-[#B6FF00] hover:underline"
                   >
-                    Go to Student Login
+                    Apply for Membership
                   </Link>
                 </p>
               </div>

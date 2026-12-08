@@ -109,11 +109,11 @@ export const ForgotPasswordPage: React.FC = () => {
             )}
 
             <Link
-              to="/login"
+              to="/register"
               className="mt-5 inline-flex items-center gap-1.5 text-xs text-[#A1A1AA] hover:text-white"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
-              Back to Login
+              Back to Apply for Membership
             </Link>
           </CardContent>
         </Card>

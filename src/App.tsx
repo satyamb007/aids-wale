@@ -41,9 +41,7 @@ const ForgotPasswordPage = lazy(() =>
     default: m.ForgotPasswordPage,
   }))
 );
-const LoginPage = lazy(() =>
-  import("@/pages/LoginPage").then((m) => ({ default: m.LoginPage }))
-);
+const LandingPageRoute = LandingPage;
 const MyUploadsPage = lazy(() =>
   import("@/pages/MyUploadsPage").then((m) => ({ default: m.MyUploadsPage }))
 );
@@ -97,8 +95,8 @@ export function App() {
         <Suspense fallback={<RouteFallback />}>
           <Routes>
             {/* Public Landing & Auth Routes */}
-            <Route path="/" element={<LandingPage />} />
-            <Route path="/login" element={<LoginPage />} />
+            <Route path="/" element={<LandingPageRoute />} />
+            <Route path="/login" element={<Navigate to="/register" replace />} />
             <Route path="/register" element={<RegisterPage />} />
             <Route path="/forgot-password" element={<ForgotPasswordPage />} />
             <Route path="/reset-password" element={<ResetPasswordPage />} />
