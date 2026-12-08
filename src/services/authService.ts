@@ -130,5 +130,31 @@ export const authService = {
     }
     return { ok: true as const, data };
   },
+
+  async signInWithGoogleAdmin() {
+    if (!supabase) {
+      return {
+        ok: false as const,
+        message:
+          "Supabase publishable key is not configured yet in .env.local.",
+      };
+    }
+
+    const { data, error } = await supabase.auth.signInWithOAuth({
+      provider: "google",
+      options: {
+        redirectTo: `${window.location.origin}/auth/callback?intent=admin`,
+        queryParams: {
+          prompt: "select_account",
+        },
+      },
+    });
+
+    if (error) {
+      return { ok: false as const, message: error.message };
+    }
+
+    return { ok: true as const, data };
+  },
 };
 

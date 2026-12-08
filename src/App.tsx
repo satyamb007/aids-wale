@@ -16,6 +16,11 @@ const AdminDashboardPage = lazy(() =>
     default: m.AdminDashboardPage,
   }))
 );
+const AdminLoginPage = lazy(() =>
+  import("@/pages/AdminLoginPage").then((m) => ({
+    default: m.AdminLoginPage,
+  }))
+);
 const AssignmentsPage = lazy(() =>
   import("@/pages/AssignmentsPage").then((m) => ({
     default: m.AssignmentsPage,
@@ -168,6 +173,7 @@ export function App() {
             />
 
             {/* Administrator Control Center */}
+            <Route path="/admin/login" element={<AdminLoginPage />} />
             <Route
               path="/admin"
               element={

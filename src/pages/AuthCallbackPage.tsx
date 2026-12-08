@@ -52,6 +52,7 @@ export const AuthCallbackPage: React.FC = () => {
 
       const code = searchParams.get("code");
       const type = searchParams.get("type") ?? hashParams.get("type");
+      const intent = searchParams.get("intent");
 
       if (code) {
         const res = await authService.exchangeCodeForSession(code);
@@ -84,6 +85,19 @@ export const AuthCallbackPage: React.FC = () => {
       // Always resolve role & status from public.profiles (never user_metadata)
       const { profile } = await supabaseDataService.fetchProfileById(user.id);
       if (!active) return;
+
+      if (intent === "admin" && profile?.role !== "admin") {
+        await authService.signOut();
+        if (!active) return;
+        navigate("/access-denied", {
+          replace: true,
+          state: {
+            reason:
+              "Access denied. This Google account is not authorized as the AIDS WALE administrator.",
+          },
+        });
+        return;
+      }
 
       setState("confirmed");
       setMessage("Email verified successfully. Redirecting to your account...");
