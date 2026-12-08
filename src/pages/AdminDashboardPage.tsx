@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import {
   Activity,
@@ -11,6 +11,7 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
+  RefreshCw,
   Search,
   Settings,
   ShieldAlert,
@@ -103,6 +104,7 @@ export const AdminDashboardPage: React.FC = () => {
     settings,
     reviewMembership,
     updateSettings,
+    refreshWorkspaceData,
     logout,
   } = usePlatform();
 
@@ -134,11 +136,16 @@ export const AdminDashboardPage: React.FC = () => {
   const [resourceSearch, setResourceSearch] = useState("");
   const [resourceSemester, setResourceSemester] = useState("all");
 
-  // Settings draft state
+  // Settings draft state (kept synced with live DB settings after async load/refresh)
   const [maxUploadMb, setMaxUploadMb] = useState(String(settings.maxUploadSizeMb));
   const [registrationOpen, setRegistrationOpen] = useState(
     settings.registrationOpen
   );
+
+  useEffect(() => {
+    setMaxUploadMb(String(settings.maxUploadSizeMb));
+    setRegistrationOpen(settings.registrationOpen);
+  }, [settings.maxUploadSizeMb, settings.registrationOpen]);
 
   const selectTab = (tab: AdminTab) => {
     setSearchParams({ tab });
@@ -184,7 +191,7 @@ export const AdminDashboardPage: React.FC = () => {
 
   const handleSaveSettings = async (e: React.FormEvent) => {
     e.preventDefault();
-    const parsedMb = Math.max(1, Math.min(100, Number(maxUploadMb) || 15));
+    const parsedMb = Math.max(1, Math.min(50, Number(maxUploadMb) || 15));
     await updateSettings({
       ...settings,
       registrationOpen,
@@ -485,10 +492,21 @@ export const AdminDashboardPage: React.FC = () => {
               </div>
             </div>
 
-            <Badge className="font-mono text-[10px] uppercase">
-              <ShieldCheck className="h-3 w-3" />
-              Admin Authority
-            </Badge>
+            <div className="flex items-center gap-2">
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                onClick={() => void refreshWorkspaceData()}
+              >
+                <RefreshCw className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">Refresh</span>
+              </Button>
+              <Badge className="font-mono text-[10px] uppercase">
+                <ShieldCheck className="h-3 w-3" />
+                Admin Authority
+              </Badge>
+            </div>
           </header>
 
           <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 lg:px-8">
@@ -711,16 +729,19 @@ export const AdminDashboardPage: React.FC = () => {
 
                       <div className="space-y-1.5">
                         <Label htmlFor="set-max-mb">
-                          Maximum PDF Upload Size (MB)
+                          Maximum PDF Upload Size (MB) — Active: {settings.maxUploadSizeMb} MB
                         </Label>
                         <Input
                           id="set-max-mb"
                           type="number"
                           min={1}
-                          max={100}
+                          max={50}
                           value={maxUploadMb}
                           onChange={(e) => setMaxUploadMb(e.target.value)}
                         />
+                        <p className="text-[11px] text-[#71717A]">
+                          Syncs with the private <code className="text-[#A1A1AA]">academic-resources</code> bucket limit (up to 50 MB on Supabase Free tier; check Dashboard → Storage → Settings if capped lower).
+                        </p>
                       </div>
 
                       <Button type="submit">Save Configuration</Button>

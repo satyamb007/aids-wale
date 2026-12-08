@@ -181,38 +181,44 @@ export const supabaseDataService = {
     return { profile: mapProfile(data as ProfileRow) };
   },
 
-  async fetchProfiles(): Promise<User[]> {
-    if (!supabase) return [];
+  async fetchProfiles(): Promise<{ data: User[]; error?: string }> {
+    if (!supabase) return { data: [], error: "Supabase not configured." };
     const { data, error } = await supabase
       .from("profiles")
       .select("*")
       .order("created_at", { ascending: false });
 
-    if (error || !data) return [];
-    return (data as ProfileRow[]).map(mapProfile);
+    if (error) return { data: [], error: error.message };
+    return { data: ((data ?? []) as ProfileRow[]).map(mapProfile) };
   },
 
-  async fetchResources(): Promise<AcademicResource[]> {
-    if (!supabase) return [];
+  async fetchResources(): Promise<{
+    data: AcademicResource[];
+    error?: string;
+  }> {
+    if (!supabase) return { data: [], error: "Supabase not configured." };
     const { data, error } = await supabase
       .from("resources")
       .select("*")
       .order("uploaded_at", { ascending: false });
 
-    if (error || !data) return [];
-    return (data as ResourceRow[]).map(mapResource);
+    if (error) return { data: [], error: error.message };
+    return { data: ((data ?? []) as ResourceRow[]).map(mapResource) };
   },
 
-  async fetchActivities(): Promise<ActivityEvent[]> {
-    if (!supabase) return [];
+  async fetchActivities(): Promise<{
+    data: ActivityEvent[];
+    error?: string;
+  }> {
+    if (!supabase) return { data: [], error: "Supabase not configured." };
     const { data, error } = await supabase
       .from("activity_logs")
       .select("*")
       .order("timestamp", { ascending: false })
       .limit(150);
 
-    if (error || !data) return [];
-    return (data as ActivityRow[]).map(mapActivity);
+    if (error) return { data: [], error: error.message };
+    return { data: ((data ?? []) as ActivityRow[]).map(mapActivity) };
   },
 
   async updateOwnProfile(

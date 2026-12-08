@@ -121,7 +121,7 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({
 
   const refreshWorkspaceData = useCallback(async () => {
     if (!supabase) return;
-    const [nextSettings, nextProfiles, nextResources, nextActivities] =
+    const [nextSettings, profilesRes, resourcesRes, activitiesRes] =
       await Promise.all([
         supabaseDataService.fetchSettings(),
         supabaseDataService.fetchProfiles(),
@@ -130,10 +130,20 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({
       ]);
 
     setSettings(nextSettings);
-    setUsers(nextProfiles);
-    setResources(nextResources);
-    setActivities(nextActivities);
-  }, []);
+    setUsers(profilesRes.data);
+    setResources(resourcesRes.data);
+    setActivities(activitiesRes.data);
+
+    const firstError =
+      profilesRes.error ?? resourcesRes.error ?? activitiesRes.error;
+    if (firstError) {
+      pushToast({
+        title: "Database Access Error",
+        description: firstError,
+        variant: "error",
+      });
+    }
+  }, [pushToast]);
 
   const loadAuthenticatedProfile = useCallback(
     async (userId: string): Promise<User | null> => {

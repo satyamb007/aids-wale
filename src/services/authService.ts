@@ -42,7 +42,27 @@ export const authService = {
     });
 
     if (error) {
+      if (error.message.toLowerCase().includes("database error saving new user")) {
+        return {
+          ok: false as const,
+          message:
+            "Registration could not be completed. This Student ID / PRN may already be registered, or registrations are currently paused.",
+        };
+      }
       return { ok: false as const, message: error.message };
+    }
+
+    // Supabase returns an empty identities array when email already exists (anti-enumeration)
+    if (
+      data.user &&
+      Array.isArray(data.user.identities) &&
+      data.user.identities.length === 0
+    ) {
+      return {
+        ok: false as const,
+        message:
+          "An account with this college email is already registered.",
+      };
     }
 
     return { ok: true as const, data };
@@ -63,7 +83,27 @@ export const authService = {
     });
 
     if (error) {
+      if (error.message.toLowerCase().includes("database error saving new user")) {
+        return {
+          ok: false as const,
+          message:
+            "Registration could not be completed. This Student ID / PRN may already be registered, or registrations are currently paused.",
+        };
+      }
       return { ok: false as const, message: error.message };
+    }
+
+    // Supabase returns an empty identities array when email already exists (anti-enumeration)
+    if (
+      data.user &&
+      Array.isArray(data.user.identities) &&
+      data.user.identities.length === 0
+    ) {
+      return {
+        ok: false as const,
+        message:
+          "An account with this college email is already registered.",
+      };
     }
 
     return { ok: true as const, data };
