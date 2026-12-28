@@ -14,14 +14,15 @@ interface NavItem {
 }
 
 export const Navbar: React.FC = () => {
-  const { currentUser, pendingRequests, logout } = usePlatform();
+  const { currentUser, studentName, logout } = usePlatform();
   const [mobileOpen, setMobileOpen] = useState(false);
   const location = useLocation();
   const navigate = useNavigate();
 
   const isAdmin = currentUser?.role === "admin";
   const isApprovedStudent =
-    currentUser?.role === "student" && currentUser.status === "approved";
+    (currentUser?.role === "student" && currentUser.status === "approved") ||
+    Boolean(studentName);
 
   const publicLinks: NavItem[] = [
     { label: "Home", to: "/" },
@@ -44,14 +45,9 @@ export const Navbar: React.FC = () => {
       activeMatch: (p, s) => p === "/admin" && (!s || s === "?tab=overview"),
     },
     {
-      label: `Requests${pendingRequests.length > 0 ? ` (${pendingRequests.length})` : ""}`,
-      to: "/admin?tab=pending",
-      activeMatch: (p, s) => p === "/admin" && s.includes("tab=pending"),
-    },
-    {
-      label: "Members",
-      to: "/admin?tab=members",
-      activeMatch: (p, s) => p === "/admin" && s.includes("tab=members"),
+      label: "Student Visitors",
+      to: "/admin?tab=visitors",
+      activeMatch: (p, s) => p === "/admin" && s.includes("tab=visitors"),
     },
     {
       label: "Notes",
@@ -140,34 +136,28 @@ export const Navbar: React.FC = () => {
 
         {/* Right Actions */}
         <div className="hidden items-center gap-2.5 md:flex">
-          {!currentUser ? (
+          {!currentUser && !studentName ? (
             <Button asChild>
-              <Link to="/register">Join Community</Link>
+              <Link to="/register">Explore Notes</Link>
             </Button>
           ) : (
             <>
-              {isAdmin && (
+              {isAdmin ? (
                 <Badge className="font-mono text-[10px] uppercase tracking-wider">
                   <ShieldCheck className="h-3 w-3" />
                   Admin
                 </Badge>
-              )}
-              {currentUser.role === "student" && !isApprovedStudent && (
-                <Button variant="secondary" size="sm" asChild>
-                  <Link
-                    to={
-                      currentUser.status === "pending"
-                        ? "/pending-approval"
-                        : "/access-denied"
-                    }
-                  >
-                    Account Status
-                  </Link>
-                </Button>
-              )}
+              ) : studentName && !currentUser ? (
+                <Badge
+                  variant="secondary"
+                  className="font-mono text-[10px] text-[#B6FF00]"
+                >
+                  {studentName}
+                </Badge>
+              ) : null}
               <Button variant="outline" size="sm" onClick={handleLogout}>
                 <LogOut className="h-3.5 w-3.5" />
-                Logout
+                {studentName && !currentUser ? "Change Name" : "Logout"}
               </Button>
             </>
           )}
@@ -221,37 +211,21 @@ export const Navbar: React.FC = () => {
           </div>
 
           <div className="mt-4 flex flex-col gap-2 border-t border-[#262626] pt-4">
-            {!currentUser ? (
+            {!currentUser && !studentName ? (
               <Button asChild className="w-full">
                 <Link to="/register" onClick={() => setMobileOpen(false)}>
-                  Join Community
+                  Explore Notes
                 </Link>
               </Button>
             ) : (
-              <>
-                {currentUser.role === "student" && !isApprovedStudent && (
-                  <Button variant="secondary" asChild className="w-full">
-                    <Link
-                      to={
-                        currentUser.status === "pending"
-                          ? "/pending-approval"
-                          : "/access-denied"
-                      }
-                      onClick={() => setMobileOpen(false)}
-                    >
-                      Account Status
-                    </Link>
-                  </Button>
-                )}
-                <Button
-                  variant="outline"
-                  onClick={handleLogout}
-                  className="w-full"
-                >
-                  <LogOut className="h-4 w-4" />
-                  Logout
-                </Button>
-              </>
+              <Button
+                variant="outline"
+                onClick={handleLogout}
+                className="w-full"
+              >
+                <LogOut className="h-4 w-4" />
+                {studentName && !currentUser ? "Change Name" : "Logout"}
+              </Button>
             )}
           </div>
         </div>

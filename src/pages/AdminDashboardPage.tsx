@@ -2,10 +2,10 @@ import React, { useEffect, useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import {
   Activity,
+  Ban,
   BookOpen,
   CheckCircle2,
   ClipboardList,
-  Clock,
   Eye,
   FileText,
   LayoutDashboard,
@@ -17,8 +17,6 @@ import {
   ShieldAlert,
   ShieldCheck,
   Trash2,
-  UserCheck,
-  UserX,
   Users,
   X,
 } from "lucide-react";
@@ -29,14 +27,6 @@ import { EmptyState } from "@/components/shared/EmptyState";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
@@ -45,16 +35,13 @@ import { SEMESTERS } from "@/data/curriculum";
 import { useResourceActions } from "@/hooks/useResourceActions";
 import { formatBytes, formatDateTime, formatDisplayDate, getInitials } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import type { MembershipStatus, User } from "@/types";
+import type { StudentVisitor } from "@/types";
 
 type AdminTab =
   | "overview"
-  | "pending"
-  | "approved"
-  | "rejected"
+  | "visitors"
   | "notes"
   | "assignments"
-  | "members"
   | "activity"
   | "settings";
 
@@ -64,45 +51,22 @@ const ADMIN_TABS: Array<{
   icon: React.ComponentType<{ className?: string }>;
 }> = [
   { id: "overview", label: "Overview", icon: LayoutDashboard },
-  { id: "pending", label: "Pending Requests", icon: Clock },
-  { id: "approved", label: "Approved Members", icon: UserCheck },
-  { id: "rejected", label: "Rejected Applications", icon: UserX },
+  { id: "visitors", label: "Student Visitors", icon: Users },
   { id: "notes", label: "Notes Management", icon: BookOpen },
   { id: "assignments", label: "Assignments Management", icon: ClipboardList },
-  { id: "members", label: "Member Management", icon: Users },
   { id: "activity", label: "Activity Monitoring", icon: Activity },
   { id: "settings", label: "Settings", icon: Settings },
 ];
 
-function StatusBadge({ status }: { status: MembershipStatus }) {
-  const styles: Record<MembershipStatus, string> = {
-    approved: "border-[#B6FF00]/40 bg-[#B6FF00]/12 text-[#B6FF00]",
-    pending: "border-amber-500/40 bg-amber-500/12 text-amber-300",
-    rejected: "border-red-500/40 bg-red-500/12 text-red-300",
-    suspended: "border-orange-500/40 bg-orange-500/12 text-orange-300",
-  };
-  return (
-    <Badge
-      variant="secondary"
-      className={cn("font-mono text-[10px] uppercase", styles[status])}
-    >
-      {status}
-    </Badge>
-  );
-}
-
 export const AdminDashboardPage: React.FC = () => {
   const {
     currentUser,
-    students,
-    pendingRequests,
-    approvedMembers,
-    rejectedUsers,
-    suspendedUsers,
+    studentVisitors,
+    toggleBlockVisitor,
+    removeStudentVisitor,
     resources,
     activities,
     settings,
-    reviewMembership,
     updateSettings,
     refreshWorkspaceData,
     logout,
@@ -126,11 +90,11 @@ export const AdminDashboardPage: React.FC = () => {
     : "overview";
 
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [inspectStudent, setInspectStudent] = useState<User | null>(null);
 
-  // Member filters
-  const [memberSearch, setMemberSearch] = useState("");
-  const [memberStatusFilter, setMemberStatusFilter] = useState<string>("all");
+  // Visitor filters & removal
+  const [visitorSearch, setVisitorSearch] = useState("");
+  const [visitorRemoveTarget, setVisitorRemoveTarget] =
+    useState<StudentVisitor | null>(null);
 
   // Resource filters
   const [resourceSearch, setResourceSearch] = useState("");
@@ -161,19 +125,15 @@ export const AdminDashboardPage: React.FC = () => {
     [resources]
   );
 
-  const filteredStudents = useMemo(() => {
-    const q = memberSearch.trim().toLowerCase();
-    return students.filter((s) => {
-      if (memberStatusFilter !== "all" && s.status !== memberStatusFilter) {
-        return false;
-      }
-      if (q) {
-        const hay = `${s.fullName} ${s.email} ${s.studentId} ${s.division} ${s.academicYear}`.toLowerCase();
-        if (!hay.includes(q)) return false;
-      }
-      return true;
-    });
-  }, [memberSearch, memberStatusFilter, students]);
+  const filteredVisitors = useMemo(() => {
+    const q = visitorSearch.trim().toLowerCase();
+    if (!q) return studentVisitors;
+    return studentVisitors.filter(
+      (v) =>
+        v.visitorName.toLowerCase().includes(q) ||
+        v.studentCode.toLowerCase().includes(q)
+    );
+  }, [visitorSearch, studentVisitors]);
 
   const filterResourcePool = (pool: typeof resources) => {
     const q = resourceSearch.trim().toLowerCase();
@@ -199,96 +159,83 @@ export const AdminDashboardPage: React.FC = () => {
     });
   };
 
-  const renderStudentCards = (list: User[], emptyTitle: string, emptyDesc: string) => {
+  const renderVisitorCards = (
+    list: StudentVisitor[],
+    emptyTitle: string,
+    emptyDesc: string
+  ) => {
     if (list.length === 0) {
       return <EmptyState icon={Users} title={emptyTitle} description={emptyDesc} />;
     }
 
     return (
       <div className="space-y-3">
-        {list.map((student) => (
-          <Card key={student.id} className="bg-[#121212]">
-            <CardContent className="flex flex-col justify-between gap-4 p-5 lg:flex-row lg:items-center">
-              <div className="flex min-w-0 items-start gap-3.5">
+        {list.map((visitor) => (
+          <Card key={visitor.id} className="bg-[#121212]">
+            <CardContent className="flex flex-col justify-between gap-3 p-5 sm:flex-row sm:items-center">
+              <div className="flex min-w-0 items-center gap-3.5">
                 <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-[#262626] bg-[#101010] font-mono text-xs font-semibold text-[#B6FF00]">
-                  {getInitials(student.fullName)}
+                  {getInitials(visitor.visitorName)}
                 </div>
                 <div className="min-w-0 space-y-1">
                   <div className="flex flex-wrap items-center gap-2">
                     <h3 className="font-display text-base font-semibold text-white">
-                      {student.fullName}
+                      {visitor.visitorName}
                     </h3>
-                    <StatusBadge status={student.status} />
+                    <Badge
+                      variant="secondary"
+                      className="border-[#262626] bg-[#101010] font-mono text-[10px] uppercase text-[#B6FF00]"
+                    >
+                      {visitor.studentCode}
+                    </Badge>
+                    <Badge
+                      variant="secondary"
+                      className={cn(
+                        "font-mono text-[10px] uppercase",
+                        visitor.isBlocked
+                          ? "border-red-500/40 bg-red-500/12 text-red-300"
+                          : "border-[#B6FF00]/40 bg-[#B6FF00]/12 text-[#B6FF00]"
+                      )}
+                    >
+                      {visitor.isBlocked ? "Blocked" : "Active"}
+                    </Badge>
                   </div>
-                  <p className="truncate text-xs text-[#A1A1AA]">
-                    {student.email} ·{" "}
-                    <span className="font-mono text-white">
-                      {student.studentId}
-                    </span>
-                  </p>
-                  <p className="font-mono text-[11px] text-[#71717A]">
-                    {student.branch} · {student.division} ·{" "}
-                    {student.academicYear} · Registered{" "}
-                    {formatDisplayDate(student.createdAt)}
+                  <p className="font-mono text-xs text-[#A1A1AA]">
+                    First visit: {formatDateTime(visitor.firstVisitedAt)} · Last
+                    visit: {formatDateTime(visitor.lastVisitedAt)}
                   </p>
                 </div>
               </div>
-
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="flex shrink-0 flex-wrap items-center gap-2">
                 <Button
                   type="button"
                   size="sm"
                   variant="secondary"
-                  onClick={() => setInspectStudent(student)}
+                  onClick={() =>
+                    void toggleBlockVisitor(visitor.id, !visitor.isBlocked)
+                  }
                 >
-                  <Eye className="h-3.5 w-3.5" />
-                  View Application
+                  {visitor.isBlocked ? (
+                    <>
+                      <CheckCircle2 className="h-3.5 w-3.5 text-[#B6FF00]" />
+                      Unblock
+                    </>
+                  ) : (
+                    <>
+                      <Ban className="h-3.5 w-3.5 text-amber-300" />
+                      Block
+                    </>
+                  )}
                 </Button>
-
-                {student.status === "pending" && (
-                  <>
-                    <Button
-                      type="button"
-                      size="sm"
-                      onClick={() => reviewMembership(student.id, "approved")}
-                    >
-                      <CheckCircle2 className="h-3.5 w-3.5" />
-                      Approve
-                    </Button>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="destructive"
-                      onClick={() => reviewMembership(student.id, "rejected")}
-                    >
-                      <UserX className="h-3.5 w-3.5" />
-                      Reject
-                    </Button>
-                  </>
-                )}
-
-                {student.status === "approved" && (
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="destructive"
-                    onClick={() => reviewMembership(student.id, "suspended")}
-                  >
-                    Suspend Member
-                  </Button>
-                )}
-
-                {(student.status === "rejected" ||
-                  student.status === "suspended") && (
-                  <Button
-                    type="button"
-                    size="sm"
-                    onClick={() => reviewMembership(student.id, "approved")}
-                  >
-                    <UserCheck className="h-3.5 w-3.5" />
-                    Reactivate / Approve
-                  </Button>
-                )}
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="destructive"
+                  onClick={() => setVisitorRemoveTarget(visitor)}
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  Remove
+                </Button>
               </div>
             </CardContent>
           </Card>
@@ -395,8 +342,8 @@ export const AdminDashboardPage: React.FC = () => {
           const Icon = tab.icon;
           const active = activeTab === tab.id;
           const countBadge =
-            tab.id === "pending" && pendingRequests.length > 0
-              ? pendingRequests.length
+            tab.id === "visitors" && studentVisitors.length > 0
+              ? studentVisitors.length
               : null;
 
           return (
@@ -516,39 +463,13 @@ export const AdminDashboardPage: React.FC = () => {
                   <Card>
                     <CardContent className="p-5">
                       <p className="text-xs text-[#A1A1AA]">
-                        Pending Requests
+                        Student Visitors
                       </p>
                       <p className="mt-2 font-display text-3xl font-bold text-[#B6FF00]">
-                        {pendingRequests.length}
+                        {studentVisitors.length}
                       </p>
                       <p className="mt-1 text-[11px] text-[#71717A]">
-                        Awaiting admin review
-                      </p>
-                    </CardContent>
-                  </Card>
-                  <Card>
-                    <CardContent className="p-5">
-                      <p className="text-xs text-[#A1A1AA]">
-                        Approved Members
-                      </p>
-                      <p className="mt-2 font-display text-3xl font-bold">
-                        {approvedMembers.length}
-                      </p>
-                      <p className="mt-1 text-[11px] text-[#71717A]">
-                        Active verified classmates
-                      </p>
-                    </CardContent>
-                  </Card>
-                  <Card>
-                    <CardContent className="p-5">
-                      <p className="text-xs text-[#A1A1AA]">
-                        Rejected / Suspended
-                      </p>
-                      <p className="mt-2 font-display text-3xl font-bold">
-                        {rejectedUsers.length + suspendedUsers.length}
-                      </p>
-                      <p className="mt-1 text-[11px] text-[#71717A]">
-                        Restricted accounts
+                        Recorded name-entry visits
                       </p>
                     </CardContent>
                   </Card>
@@ -566,50 +487,82 @@ export const AdminDashboardPage: React.FC = () => {
                       </p>
                     </CardContent>
                   </Card>
+                  <Card>
+                    <CardContent className="p-5">
+                      <p className="text-xs text-[#A1A1AA]">
+                        Activity Events
+                      </p>
+                      <p className="mt-2 font-display text-3xl font-bold">
+                        {activities.length}
+                      </p>
+                      <p className="mt-1 text-[11px] text-[#71717A]">
+                        Server-recorded audit logs
+                      </p>
+                    </CardContent>
+                  </Card>
+                  <Card>
+                    <CardContent className="p-5">
+                      <p className="text-xs text-[#A1A1AA]">
+                        Max Upload Limit
+                      </p>
+                      <p className="mt-2 font-display text-3xl font-bold">
+                        {settings.maxUploadSizeMb} MB
+                      </p>
+                      <p className="mt-1 text-[11px] text-[#71717A]">
+                        Configured PDF upload limit
+                      </p>
+                    </CardContent>
+                  </Card>
                 </div>
 
                 <div className="space-y-3">
                   <div className="flex items-center justify-between">
                     <h2 className="font-display text-lg font-semibold">
-                      Latest Pending Membership Requests
+                      Latest Student Visitors
                     </h2>
                     <Button
                       size="sm"
                       variant="secondary"
-                      onClick={() => selectTab("pending")}
+                      onClick={() => selectTab("visitors")}
                     >
-                      Review All
+                      View All
                     </Button>
                   </div>
-                  {renderStudentCards(
-                    pendingRequests.slice(0, 3),
-                    "No pending membership requests",
-                    "New student applications submitted through the registration page will appear here for your approval."
+                  {renderVisitorCards(
+                    studentVisitors.slice(0, 5),
+                    "No student visitors recorded yet",
+                    "When students enter their name to explore notes, their visit name and timestamp will appear here."
                   )}
                 </div>
               </div>
             )}
 
-            {activeTab === "pending" &&
-              renderStudentCards(
-                pendingRequests,
-                "No pending requests",
-                "All submitted student membership applications have been reviewed."
-              )}
+            {activeTab === "visitors" && (
+              <div className="space-y-4">
+                <div className="flex flex-col gap-3 rounded-2xl border border-[#262626] bg-[#121212] p-4 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="relative flex-1">
+                    <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#A1A1AA]" />
+                    <Input
+                      value={visitorSearch}
+                      onChange={(e) => setVisitorSearch(e.target.value)}
+                      placeholder="Search student visitors by name or ID..."
+                      className="pl-9"
+                    />
+                  </div>
+                  <div className="flex items-center gap-2 font-mono text-xs text-[#A1A1AA]">
+                    <span>Showing {filteredVisitors.length} of {studentVisitors.length} visits</span>
+                  </div>
+                </div>
 
-            {activeTab === "approved" &&
-              renderStudentCards(
-                approvedMembers,
-                "No approved members yet",
-                "Approve pending student applications to grant access to the private community."
-              )}
-
-            {activeTab === "rejected" &&
-              renderStudentCards(
-                rejectedUsers,
-                "No rejected applications",
-                "Rejected applications appear here and remain blocked from private resources."
-              )}
+                {renderVisitorCards(
+                  filteredVisitors,
+                  "No student visitors found",
+                  visitorSearch.trim()
+                    ? "No recorded visits match that name."
+                    : "When students enter their name to explore notes, their visit name and timestamp will appear here."
+                )}
+              </div>
+            )}
 
             {activeTab === "notes" &&
               renderResourceModeration(
@@ -622,52 +575,8 @@ export const AdminDashboardPage: React.FC = () => {
               renderResourceModeration(
                 assignmentsList,
                 "No assignments uploaded yet",
-                "Assignments shared by approved classmates will appear here for review."
+                "Assignments shared on the platform will appear here for review."
               )}
-
-            {activeTab === "members" && (
-              <div className="space-y-4">
-                <div className="grid gap-3 rounded-2xl border border-[#262626] bg-[#121212] p-4 sm:grid-cols-12">
-                  <div className="relative sm:col-span-8">
-                    <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#A1A1AA]" />
-                    <Input
-                      value={memberSearch}
-                      onChange={(e) => setMemberSearch(e.target.value)}
-                      placeholder="Search students by name, email, PRN, or division..."
-                      className="pl-9"
-                    />
-                  </div>
-                  <div className="sm:col-span-4">
-                    <Select
-                      value={memberStatusFilter}
-                      onChange={(e) => setMemberStatusFilter(e.target.value)}
-                    >
-                      <option value="all" className="bg-[#121212]">
-                        All Statuses ({students.length})
-                      </option>
-                      <option value="pending" className="bg-[#121212]">
-                        Pending ({pendingRequests.length})
-                      </option>
-                      <option value="approved" className="bg-[#121212]">
-                        Approved ({approvedMembers.length})
-                      </option>
-                      <option value="rejected" className="bg-[#121212]">
-                        Rejected ({rejectedUsers.length})
-                      </option>
-                      <option value="suspended" className="bg-[#121212]">
-                        Suspended ({suspendedUsers.length})
-                      </option>
-                    </Select>
-                  </div>
-                </div>
-
-                {renderStudentCards(
-                  filteredStudents,
-                  "No student records found",
-                  "No registered students match the current search or status filter."
-                )}
-              </div>
-            )}
 
             {activeTab === "activity" && (
               <div className="space-y-3">
@@ -713,10 +622,10 @@ export const AdminDashboardPage: React.FC = () => {
                       <label className="flex items-center justify-between gap-4 rounded-xl border border-[#262626] bg-[#101010] p-4 cursor-pointer">
                         <div>
                           <p className="text-sm font-medium text-white">
-                            Accept New Student Applications
+                            Enable Student Name Entry
                           </p>
                           <p className="text-xs text-[#A1A1AA]">
-                            Allow classmates to submit applications via /register
+                            Allow students to enter their display name via /register
                           </p>
                         </div>
                         <input
@@ -758,9 +667,9 @@ export const AdminDashboardPage: React.FC = () => {
                   </CardHeader>
                   <CardContent className="space-y-3 p-6 text-xs leading-relaxed text-[#A1A1AA]">
                     <p>
-                      Authentication, membership status, and role permissions are
-                      enforced server-side via Supabase Auth, PostgreSQL Row
-                      Level Security (RLS), and private Storage bucket policies.
+                      Admin access and visitor log visibility are enforced
+                      server-side via Supabase Auth and PostgreSQL Row Level
+                      Security (<code className="text-[#A1A1AA]">public.is_admin()</code>). Student-entered names are unverified display names and never grant admin privileges.
                     </p>
                     <p className="font-mono text-[11px] text-[#B6FF00]">
                       RLS &amp; Privilege Escalation Guards Active
@@ -773,98 +682,25 @@ export const AdminDashboardPage: React.FC = () => {
         </div>
       </div>
 
-      {/* Inspect Full Application Modal */}
-      <Dialog
-        open={Boolean(inspectStudent)}
-        onOpenChange={(open) => !open && setInspectStudent(null)}
-      >
-        <DialogContent className="max-w-lg">
-          {inspectStudent && (
-            <>
-              <DialogHeader>
-                <div className="mb-2">
-                  <StatusBadge status={inspectStudent.status} />
-                </div>
-                <DialogTitle>{inspectStudent.fullName}</DialogTitle>
-                <DialogDescription>{inspectStudent.email}</DialogDescription>
-              </DialogHeader>
-
-              <div className="mt-4 grid gap-3 rounded-xl border border-[#262626] bg-[#101010] p-4 text-xs sm:grid-cols-2">
-                <div>
-                  <span className="text-[#71717A]">Student ID / PRN</span>
-                  <p className="mt-0.5 font-mono text-white">
-                    {inspectStudent.studentId}
-                  </p>
-                </div>
-                <div>
-                  <span className="text-[#71717A]">Branch</span>
-                  <p className="mt-0.5 text-white">{inspectStudent.branch}</p>
-                </div>
-                <div>
-                  <span className="text-[#71717A]">Class / Division</span>
-                  <p className="mt-0.5 text-white">{inspectStudent.division}</p>
-                </div>
-                <div>
-                  <span className="text-[#71717A]">Academic Year</span>
-                  <p className="mt-0.5 text-white">
-                    {inspectStudent.academicYear}
-                  </p>
-                </div>
-                <div>
-                  <span className="text-[#71717A]">Registration Date</span>
-                  <p className="mt-0.5 text-white">
-                    {formatDateTime(inspectStudent.createdAt)}
-                  </p>
-                </div>
-                <div>
-                  <span className="text-[#71717A]">Approval Status</span>
-                  <p className="mt-0.5 capitalize text-white">
-                    {inspectStudent.status}
-                  </p>
-                </div>
-              </div>
-
-              <DialogFooter>
-                {inspectStudent.status === "pending" && (
-                  <>
-                    <Button
-                      variant="destructive"
-                      onClick={() => {
-                        reviewMembership(inspectStudent.id, "rejected");
-                        setInspectStudent(null);
-                      }}
-                    >
-                      Reject
-                    </Button>
-                    <Button
-                      onClick={() => {
-                        reviewMembership(inspectStudent.id, "approved");
-                        setInspectStudent(null);
-                      }}
-                    >
-                      Approve Membership
-                    </Button>
-                  </>
-                )}
-                {inspectStudent.status !== "pending" && (
-                  <Button
-                    variant="secondary"
-                    onClick={() => setInspectStudent(null)}
-                  >
-                    Close
-                  </Button>
-                )}
-              </DialogFooter>
-            </>
-          )}
-        </DialogContent>
-      </Dialog>
-
       <PdfPreviewModal
         resource={previewResource}
         open={Boolean(previewResource)}
         onOpenChange={(open) => !open && setPreviewResource(null)}
         onDownload={handleDownload}
+      />
+
+      <ConfirmDialog
+        open={Boolean(visitorRemoveTarget)}
+        onOpenChange={(open) => !open && setVisitorRemoveTarget(null)}
+        title="Remove Student Visitor"
+        description={`Remove "${visitorRemoveTarget?.visitorName ?? ""}" and revoke their visitor session? If they return, they will be asked to enter their name again. Their uploaded notes and other records will not be deleted.`}
+        confirmLabel="Remove Visitor"
+        destructive
+        onConfirm={async () => {
+          if (!visitorRemoveTarget) return;
+          await removeStudentVisitor(visitorRemoveTarget.id);
+          setVisitorRemoveTarget(null);
+        }}
       />
 
       <ConfirmDialog

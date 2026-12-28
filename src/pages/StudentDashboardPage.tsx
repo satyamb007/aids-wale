@@ -24,18 +24,17 @@ import { useResourceActions } from "@/hooks/useResourceActions";
 import { formatDateTime, getInitials } from "@/lib/format";
 
 export const StudentDashboardPage: React.FC = () => {
-  const { currentUser, resources, approvedMembers, activities } = usePlatform();
+  const { currentUser, studentName, resources, approvedMembers, activities } =
+    usePlatform();
   const { previewResource, setPreviewResource, handleDownload } =
     useResourceActions();
 
-  if (!currentUser) return null;
+  const displayName = currentUser?.fullName ?? studentName ?? "Student";
+  const firstName = displayName.trim().split(/\s+/)[0] || displayName;
 
-  const firstName =
-    currentUser.fullName.trim().split(/\s+/)[0] || currentUser.fullName;
-
-  const myUploads = resources.filter(
-    (r) => r.uploadedById === currentUser.id
-  );
+  const myUploads = currentUser
+    ? resources.filter((r) => r.uploadedById === currentUser.id)
+    : [];
   const assignments = resources.filter((r) => r.category === "Assignments");
   const recentUploads = resources.slice(0, 3);
   const recentAssignments = assignments.slice(0, 3);
@@ -44,7 +43,11 @@ export const StudentDashboardPage: React.FC = () => {
   return (
     <DashboardLayout
       title="Student Dashboard"
-      subtitle={`${currentUser.branch} · ${currentUser.division} · ${currentUser.academicYear}`}
+      subtitle={
+        currentUser
+          ? `${currentUser.branch} · ${currentUser.division} · ${currentUser.academicYear}`
+          : "AI & Data Science · Semester 4 Notes & Resources"
+      }
       actions={
         <Button size="sm" asChild>
           <Link to="/upload">
@@ -59,18 +62,22 @@ export const StudentDashboardPage: React.FC = () => {
         <CardContent className="flex flex-col justify-between gap-6 p-6 sm:flex-row sm:items-center">
           <div className="flex items-center gap-4">
             <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl border border-[#B6FF00]/40 bg-[#B6FF00]/12 font-display text-lg font-bold text-[#B6FF00]">
-              {getInitials(currentUser.fullName)}
+              {getInitials(displayName)}
             </div>
             <div>
               <Badge className="mb-1.5 font-mono text-[10px] uppercase">
-                Verified Member · {currentUser.studentId}
+                {currentUser
+                  ? `Verified Member · ${currentUser.studentId}`
+                  : "AI & Data Science Student"}
               </Badge>
               <h2 className="font-display text-2xl font-bold tracking-tight sm:text-3xl">
                 Welcome back,{" "}
                 <span className="text-[#B6FF00]">{firstName}!</span>
               </h2>
               <p className="mt-1 text-xs text-[#A1A1AA] sm:text-sm">
-                Signed in as {currentUser.fullName} ({currentUser.division})
+                {currentUser
+                  ? `Signed in as ${currentUser.fullName} (${currentUser.division})`
+                  : `Browsing as ${displayName}`}
               </p>
             </div>
           </div>
@@ -134,7 +141,7 @@ export const StudentDashboardPage: React.FC = () => {
               {myUploads.length}
             </p>
             <p className="mt-1 text-[11px] text-[#71717A]">
-              Attributed to {currentUser.fullName}
+              Attributed to {displayName}
             </p>
           </CardContent>
         </Card>

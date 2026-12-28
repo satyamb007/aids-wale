@@ -12,11 +12,9 @@ interface ProtectedRouteProps {
 
 export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
   requireAdmin = false,
-  requireApproved = true,
-  allowAuthenticated = false,
   children,
 }) => {
-  const { currentUser, authLoading } = usePlatform();
+  const { currentUser, studentName, authLoading } = usePlatform();
 
   if (authLoading) {
     return (
@@ -29,13 +27,11 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
     );
   }
 
-  if (!currentUser) {
-    return (
-      <Navigate to={requireAdmin ? "/admin/login" : "/register"} replace />
-    );
-  }
-
+  // Admin routes strictly require authenticated database admin role
   if (requireAdmin) {
+    if (!currentUser) {
+      return <Navigate to="/admin/login" replace />;
+    }
     if (currentUser.role !== "admin") {
       return (
         <Navigate
@@ -51,42 +47,29 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
     return <>{children}</>;
   }
 
-  if (allowAuthenticated) {
-    if (currentUser.status === "rejected" || currentUser.status === "suspended") {
-      return (
-        <Navigate
-          to="/access-denied"
-          state={{
-            reason:
-              currentUser.status === "rejected"
-                ? "Your membership application was rejected by the administrator."
-                : "Your account has been suspended by the administrator.",
-          }}
-          replace
-        />
-      );
-    }
-    return <>{children}</>;
+  // If authenticated as rejected/suspended user, preserve restriction
+  if (
+    currentUser &&
+    currentUser.role !== "admin" &&
+    (currentUser.status === "rejected" || currentUser.status === "suspended")
+  ) {
+    return (
+      <Navigate
+        to="/access-denied"
+        state={{
+          reason:
+            currentUser.status === "rejected"
+              ? "Your account access was restricted by the administrator."
+              : "Your account is currently suspended.",
+        }}
+        replace
+      />
+    );
   }
 
-  if (requireApproved && currentUser.role !== "admin") {
-    if (currentUser.status === "pending") {
-      return <Navigate to="/pending-approval" replace />;
-    }
-    if (currentUser.status === "rejected" || currentUser.status === "suspended") {
-      return (
-        <Navigate
-          to="/access-denied"
-          state={{
-            reason:
-              currentUser.status === "rejected"
-                ? "Your membership application was rejected. Access to private community resources is restricted."
-                : "Your membership is currently suspended. Contact the administrator for reactivation.",
-          }}
-          replace
-        />
-      );
-    }
+  // Student workspace routes allow authenticated admin/user OR a student who entered their name
+  if (!currentUser && !studentName) {
+    return <Navigate to="/register" replace />;
   }
 
   return <>{children}</>;

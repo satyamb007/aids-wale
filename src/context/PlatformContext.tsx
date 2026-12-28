@@ -16,6 +16,7 @@ import type {
   MembershipStatus,
   PlatformSettings,
   ResourceCategory,
+  StudentVisitor,
   ToastItem,
   User,
 } from "@/types";
@@ -46,6 +47,48 @@ interface ActionResult {
   user?: User;
 }
 
+const STUDENT_NAME_STORAGE_KEY = "aidswale_student_name_v1";
+const STUDENT_TOKEN_STORAGE_KEY = "aidswale_student_token_v1";
+const STUDENT_CODE_STORAGE_KEY = "aidswale_student_code_v1";
+
+function loadSavedStudentName(): string | null {
+  try {
+    const val = window.localStorage.getItem(STUDENT_NAME_STORAGE_KEY);
+    return val && val.trim() ? val.trim() : null;
+  } catch {
+    return null;
+  }
+}
+
+function loadSavedStudentToken(): string | null {
+  try {
+    const val = window.localStorage.getItem(STUDENT_TOKEN_STORAGE_KEY);
+    return val && val.trim() ? val.trim() : null;
+  } catch {
+    return null;
+  }
+}
+
+function loadSavedStudentCode(): string | null {
+  try {
+    const val = window.localStorage.getItem(STUDENT_CODE_STORAGE_KEY);
+    return val && val.trim() ? val.trim() : null;
+  } catch {
+    return null;
+  }
+}
+
+function createVisitorToken(): string {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID();
+  }
+  return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (c) => {
+    const r = (Math.random() * 16) | 0;
+    const v = c === "x" ? r : (r & 0x3) | 0x8;
+    return v.toString(16);
+  });
+}
+
 interface PlatformContextValue {
   users: User[];
   students: User[];
@@ -55,8 +98,15 @@ interface PlatformContextValue {
   suspendedUsers: User[];
   resources: AcademicResource[];
   activities: ActivityEvent[];
+  studentVisitors: StudentVisitor[];
+  toggleBlockVisitor: (visitorId: string, blocked: boolean) => Promise<ActionResult>;
+  removeStudentVisitor: (visitorId: string) => Promise<ActionResult>;
   settings: PlatformSettings;
   currentUser: User | null;
+  studentName: string | null;
+  studentCode: string | null;
+  setStudentSessionName: (name: string, recordVisit?: boolean) => Promise<void>;
+  clearStudentSession: () => void;
   authLoading: boolean;
   supabaseConfigured: boolean;
   toasts: ToastItem[];
@@ -102,8 +152,15 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({
   const [users, setUsers] = useState<User[]>([]);
   const [resources, setResources] = useState<AcademicResource[]>([]);
   const [activities, setActivities] = useState<ActivityEvent[]>([]);
+  const [studentVisitors, setStudentVisitors] = useState<StudentVisitor[]>([]);
   const [settings, setSettings] = useState<PlatformSettings>(DEFAULT_SETTINGS);
   const [currentUser, setCurrentUser] = useState<User | null>(null);
+  const [studentName, setStudentName] = useState<string | null>(() =>
+    loadSavedStudentName()
+  );
+  const [studentCode, setStudentCode] = useState<string | null>(() =>
+    loadSavedStudentCode()
+  );
   const [authLoading, setAuthLoading] = useState<boolean>(isSupabaseConfigured);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
 
@@ -119,20 +176,83 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({
     }, 4500);
   }, []);
 
+  const setStudentSessionName = useCallback(
+    async (name: string, recordVisit = true) => {
+      const clean = name.trim();
+      if (!clean) return;
+      const token = loadSavedStudentToken() ?? createVisitorToken();
+      try {
+        window.localStorage.setItem(STUDENT_NAME_STORAGE_KEY, clean);
+        window.localStorage.setItem(STUDENT_TOKEN_STORAGE_KEY, token);
+      } catch {
+        // Ignore storage errors
+      }
+      setStudentName(clean);
+      if (recordVisit) {
+        const res = await supabaseDataService.recordStudentVisitor(token, clean);
+        if (res.ok && res.studentCode) {
+          try {
+            window.localStorage.setItem(STUDENT_CODE_STORAGE_KEY, res.studentCode);
+          } catch {
+            // Ignore storage errors
+          }
+          setStudentCode(res.studentCode);
+        } else if (!res.ok && res.error) {
+          console.warn("Visitor log skipped:", res.error);
+        }
+      }
+    },
+    []
+  );
+
+  const clearStudentSession = useCallback(() => {
+    try {
+      window.localStorage.removeItem(STUDENT_NAME_STORAGE_KEY);
+      window.localStorage.removeItem(STUDENT_TOKEN_STORAGE_KEY);
+      window.localStorage.removeItem(STUDENT_CODE_STORAGE_KEY);
+    } catch {
+      // Ignore storage errors
+    }
+    setStudentName(null);
+    setStudentCode(null);
+  }, []);
+
   const refreshWorkspaceData = useCallback(async () => {
     if (!supabase) return;
-    const [nextSettings, profilesRes, resourcesRes, activitiesRes] =
-      await Promise.all([
+    const { data: sessionData } = await supabase.auth.getSession();
+    const isSignedIn = Boolean(sessionData.session?.user);
+
+    if (!isSignedIn) {
+      const [nextSettings, resourcesRes] = await Promise.all([
         supabaseDataService.fetchSettings(),
-        supabaseDataService.fetchProfiles(),
         supabaseDataService.fetchResources(),
-        supabaseDataService.fetchActivities(),
       ]);
+      setSettings(nextSettings);
+      setResources(resourcesRes.data);
+      return;
+    }
+
+    const [
+      nextSettings,
+      profilesRes,
+      resourcesRes,
+      activitiesRes,
+      visitorsRes,
+    ] = await Promise.all([
+      supabaseDataService.fetchSettings(),
+      supabaseDataService.fetchProfiles(),
+      supabaseDataService.fetchResources(),
+      supabaseDataService.fetchActivities(),
+      supabaseDataService.fetchStudentVisitors(),
+    ]);
 
     setSettings(nextSettings);
     setUsers(profilesRes.data);
     setResources(resourcesRes.data);
     setActivities(activitiesRes.data);
+    if (!visitorsRes.error) {
+      setStudentVisitors(visitorsRes.data);
+    }
 
     const firstError =
       profilesRes.error ?? resourcesRes.error ?? activitiesRes.error;
@@ -176,8 +296,52 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({
 
     const init = async () => {
       setAuthLoading(true);
-      const nextSettings = await supabaseDataService.fetchSettings();
-      if (mounted) setSettings(nextSettings);
+      const [nextSettings, resourcesRes] = await Promise.all([
+        supabaseDataService.fetchSettings(),
+        supabaseDataService.fetchResources(),
+      ]);
+      if (mounted) {
+        setSettings(nextSettings);
+        setResources(resourcesRes.data);
+      }
+
+      const savedToken = loadSavedStudentToken();
+      const savedName = loadSavedStudentName();
+      if (mounted && savedName) {
+        if (savedToken) {
+          const visitorCheck =
+            await supabaseDataService.touchStudentVisitor(savedToken);
+          if (mounted && !visitorCheck.active) {
+            clearStudentSession();
+            if (visitorCheck.blocked) {
+              pushToast({
+                title: "Access Blocked",
+                description:
+                  "Your student access has been blocked by the administrator.",
+                variant: "error",
+              });
+            }
+          } else if (mounted && visitorCheck.studentCode) {
+            try {
+              window.localStorage.setItem(
+                STUDENT_CODE_STORAGE_KEY,
+                visitorCheck.studentCode
+              );
+            } catch {
+              // Ignore storage errors
+            }
+            setStudentCode(visitorCheck.studentCode);
+          }
+        } else {
+          const newToken = createVisitorToken();
+          try {
+            window.localStorage.setItem(STUDENT_TOKEN_STORAGE_KEY, newToken);
+          } catch {
+            // Ignore storage errors
+          }
+          await supabaseDataService.recordStudentVisitor(newToken, savedName);
+        }
+      }
 
       const { data } = await supabase!.auth.getSession();
       if (mounted && data.session?.user) {
@@ -208,7 +372,29 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({
       mounted = false;
       subscription.unsubscribe();
     };
-  }, [loadAuthenticatedProfile]);
+  }, [clearStudentSession, loadAuthenticatedProfile]);
+
+  // Re-verify visitor session on window focus so admin revocation takes effect immediately
+  useEffect(() => {
+    if (!supabase || !studentName || currentUser) return;
+    const handleFocus = async () => {
+      const token = loadSavedStudentToken();
+      if (!token) return;
+      const check = await supabaseDataService.touchStudentVisitor(token);
+      if (!check.active) {
+        clearStudentSession();
+        pushToast({
+          title: check.blocked ? "Access Blocked" : "Visitor Session Ended",
+          description: check.blocked
+            ? "Your student access has been blocked by the administrator."
+            : "Please enter your name again to continue.",
+          variant: check.blocked ? "error" : "default",
+        });
+      }
+    };
+    window.addEventListener("focus", handleFocus);
+    return () => window.removeEventListener("focus", handleFocus);
+  }, [clearStudentSession, currentUser, pushToast, studentName]);
 
   const students = useMemo(
     () => users.filter((u) => u.role === "student"),
@@ -327,15 +513,15 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({
 
   const logout = useCallback(async () => {
     await authService.signOut();
+    clearStudentSession();
     setCurrentUser(null);
     setUsers([]);
-    setResources([]);
     setActivities([]);
     pushToast({
-      title: "Logged out",
+      title: "Signed out",
       description: "Your session has been cleared.",
     });
-  }, [pushToast]);
+  }, [clearStudentSession, pushToast]);
 
   const sendPasswordReset = useCallback(
     async (email: string): Promise<ActionResult> => {
@@ -480,14 +666,13 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({
     async (
       payload: UploadResourcePayload
     ): Promise<{ ok: boolean; message: string; resource?: AcademicResource }> => {
-      if (!currentUser) {
-        return { ok: false, message: "Please sign in first." };
-      }
-      if (currentUser.role !== "admin" && currentUser.status !== "approved") {
-        return {
-          ok: false,
-          message: "Only approved community members can upload resources.",
-        };
+      const canUploadAsProfile =
+        Boolean(currentUser) &&
+        (currentUser?.role === "admin" || currentUser?.status === "approved");
+      const visitorToken = loadSavedStudentToken();
+
+      if (!canUploadAsProfile && (!studentName || !visitorToken)) {
+        return { ok: false, message: "Please enter your name first." };
       }
 
       const isPdf =
@@ -505,11 +690,22 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({
         };
       }
 
-      const res = await supabaseDataService.uploadResource(
-        currentUser.id,
-        payload
-      );
+      const res =
+        canUploadAsProfile && currentUser
+          ? await supabaseDataService.uploadResource(currentUser.id, payload)
+          : await supabaseDataService.uploadStudentResource(
+              visitorToken!,
+              payload
+            );
+
       if (!res.ok || !res.resource) {
+        if (
+          !canUploadAsProfile &&
+          res.message &&
+          res.message.toLowerCase().includes("blocked")
+        ) {
+          clearStudentSession();
+        }
         return {
           ok: false,
           message: res.message ?? "Upload failed.",
@@ -530,7 +726,14 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({
         resource: res.resource,
       };
     },
-    [currentUser, pushToast, refreshWorkspaceData, settings.maxUploadSizeMb]
+    [
+      clearStudentSession,
+      currentUser,
+      pushToast,
+      refreshWorkspaceData,
+      settings.maxUploadSizeMb,
+      studentName,
+    ]
   );
 
   const deleteResource = useCallback(
@@ -563,6 +766,73 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({
       return { ok: true, message: "Resource removed." };
     },
     [currentUser, pushToast, refreshWorkspaceData, resources]
+  );
+
+  const toggleBlockVisitor = useCallback(
+    async (visitorId: string, blocked: boolean): Promise<ActionResult> => {
+      if (!currentUser || currentUser.role !== "admin") {
+        return { ok: false, message: "Administrator authorization required." };
+      }
+      const target = studentVisitors.find((v) => v.id === visitorId);
+      const res = await supabaseDataService.setStudentVisitorBlocked(
+        visitorId,
+        blocked
+      );
+      if (!res.ok) {
+        pushToast({
+          title: "Action Failed",
+          description: res.error ?? "Could not update visitor status.",
+          variant: "error",
+        });
+        return { ok: false, message: res.error ?? "Action failed." };
+      }
+
+      setStudentVisitors((prev) =>
+        prev.map((v) =>
+          v.id === visitorId ? { ...v, isBlocked: blocked } : v
+        )
+      );
+      pushToast({
+        title: blocked ? "Student Blocked" : "Student Unblocked",
+        description: target
+          ? `${target.visitorName} (${target.studentCode}) is now ${blocked ? "blocked from accessing or uploading" : "allowed to access and upload"}.`
+          : `Visitor ${blocked ? "blocked" : "unblocked"}.`,
+        variant: blocked ? "error" : "success",
+      });
+
+      return { ok: true, message: blocked ? "Visitor blocked." : "Visitor unblocked." };
+    },
+    [currentUser, pushToast, studentVisitors]
+  );
+
+  const removeStudentVisitor = useCallback(
+    async (visitorId: string): Promise<ActionResult> => {
+      if (!currentUser || currentUser.role !== "admin") {
+        return { ok: false, message: "Administrator authorization required." };
+      }
+      const target = studentVisitors.find((v) => v.id === visitorId);
+      const res = await supabaseDataService.removeStudentVisitor(visitorId);
+      if (!res.ok) {
+        pushToast({
+          title: "Remove Failed",
+          description: res.error ?? "Could not remove visitor.",
+          variant: "error",
+        });
+        return { ok: false, message: res.error ?? "Remove failed." };
+      }
+
+      setStudentVisitors((prev) => prev.filter((v) => v.id !== visitorId));
+      pushToast({
+        title: "Visitor Removed",
+        description: target
+          ? `"${target.visitorName}" was removed and their visitor session has been revoked.`
+          : "Visitor session has been revoked.",
+        variant: "success",
+      });
+
+      return { ok: true, message: "Visitor removed." };
+    },
+    [currentUser, pushToast, studentVisitors]
   );
 
   const updateSettings = useCallback(
@@ -604,8 +874,15 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({
       suspendedUsers,
       resources,
       activities,
+      studentVisitors,
+      toggleBlockVisitor,
+      removeStudentVisitor,
       settings,
       currentUser,
+      studentName,
+      studentCode,
+      setStudentSessionName,
+      clearStudentSession,
       authLoading,
       supabaseConfigured: isSupabaseConfigured,
       toasts,
@@ -632,8 +909,15 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({
       suspendedUsers,
       resources,
       activities,
+      studentVisitors,
+      toggleBlockVisitor,
+      removeStudentVisitor,
       settings,
       currentUser,
+      studentName,
+      studentCode,
+      setStudentSessionName,
+      clearStudentSession,
       authLoading,
       toasts,
       pushToast,

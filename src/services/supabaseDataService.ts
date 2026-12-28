@@ -8,6 +8,7 @@ import type {
   MembershipStatus,
   PlatformSettings,
   ResourceCategory,
+  StudentVisitor,
   User,
 } from "@/types";
 
@@ -67,6 +68,29 @@ interface SettingsRow {
   require_admin_approval: boolean;
   allowed_divisions: string[];
   academic_years: string[];
+}
+
+interface VisitorRow {
+  id: string;
+  student_code?: string | null;
+  visitor_name: string;
+  is_blocked?: boolean;
+  first_visited_at?: string;
+  last_visited_at?: string;
+  visited_at?: string;
+}
+
+function mapVisitor(row: VisitorRow): StudentVisitor {
+  const fallback = row.visited_at ?? new Date().toISOString();
+  return {
+    id: row.id,
+    studentCode:
+      row.student_code ?? `AIDS-${row.id.replace(/-/g, "").slice(0, 6).toUpperCase()}`,
+    visitorName: row.visitor_name,
+    isBlocked: Boolean(row.is_blocked),
+    firstVisitedAt: row.first_visited_at ?? fallback,
+    lastVisitedAt: row.last_visited_at ?? fallback,
+  };
 }
 
 function mapProfile(row: ProfileRow): User {
@@ -339,6 +363,72 @@ export const supabaseDataService = {
     return { ok: true, resource: mapResource(data as ResourceRow) };
   },
 
+  async uploadStudentResource(
+    visitorToken: string,
+    payload: {
+      title: string;
+      description: string;
+      semester: number;
+      subject: string;
+      unit: string;
+      category: ResourceCategory;
+      academicYear: string;
+      file: File;
+    }
+  ): Promise<{ ok: boolean; resource?: AcademicResource; message?: string }> {
+    if (!supabase) return { ok: false, message: "Supabase not configured." };
+
+    const check = await this.touchStudentVisitor(visitorToken);
+    if (!check.active) {
+      return {
+        ok: false,
+        message: check.blocked
+          ? "Your access has been blocked by the administrator."
+          : "Your student session is no longer active. Please enter your name again.",
+      };
+    }
+
+    const safeFileName = payload.file.name.replace(/[^a-zA-Z0-9._-]/g, "_");
+    const filePath = `visitors/${visitorToken}/${Date.now()}_${safeFileName}`;
+
+    const { error: uploadError } = await supabase.storage
+      .from(STORAGE_BUCKET)
+      .upload(filePath, payload.file, {
+        contentType: "application/pdf",
+        upsert: false,
+      });
+
+    if (uploadError) {
+      return { ok: false, message: uploadError.message };
+    }
+
+    const { data, error: rpcError } = await supabase.rpc(
+      "create_student_resource",
+      {
+        p_visitor_token: visitorToken,
+        p_title: payload.title.trim(),
+        p_description: payload.description.trim(),
+        p_semester: payload.semester,
+        p_subject: payload.subject,
+        p_unit: payload.unit,
+        p_category: payload.category,
+        p_academic_year: payload.academicYear,
+        p_file_name: payload.file.name,
+        p_file_path: filePath,
+        p_file_size_bytes: payload.file.size,
+      }
+    );
+
+    if (rpcError || !data) {
+      return {
+        ok: false,
+        message: rpcError?.message ?? "Failed to save uploaded PDF metadata.",
+      };
+    }
+
+    return { ok: true, resource: mapResource(data as ResourceRow) };
+  },
+
   async deleteResource(
     resource: AcademicResource
   ): Promise<{ ok: boolean; message?: string }> {
@@ -387,5 +477,104 @@ export const supabaseDataService = {
       };
     }
     return { blob: data };
+  },
+
+  async recordStudentVisitor(
+    visitorToken: string,
+    visitorName: string
+  ): Promise<{ ok: boolean; studentCode?: string; error?: string }> {
+    if (!supabase) return { ok: false, error: "Supabase not configured." };
+    const clean = visitorName.trim();
+    if (clean.length < 2) {
+      return { ok: false, error: "Name must be at least 2 characters." };
+    }
+    const { data, error } = await supabase.rpc("register_student_visitor", {
+      p_visitor_token: visitorToken,
+      p_visitor_name: clean,
+    });
+
+    if (error) return { ok: false, error: error.message };
+    const payload = data as { student_code?: string } | null;
+    return { ok: true, studentCode: payload?.student_code };
+  },
+
+  async touchStudentVisitor(visitorToken: string): Promise<{
+    active: boolean;
+    blocked?: boolean;
+    studentCode?: string;
+    visitorName?: string;
+    error?: string;
+  }> {
+    if (!supabase || !visitorToken) {
+      return { active: true };
+    }
+    const { data, error } = await supabase.rpc("touch_student_visitor", {
+      p_visitor_token: visitorToken,
+    });
+
+    if (error) {
+      return { active: true, error: error.message };
+    }
+    const payload = data as {
+      active?: boolean;
+      blocked?: boolean;
+      student_code?: string;
+      visitor_name?: string;
+    } | null;
+    if (payload && payload.active === false) {
+      return {
+        active: false,
+        blocked: Boolean(payload.blocked),
+        visitorName: payload.visitor_name,
+      };
+    }
+    return {
+      active: true,
+      blocked: false,
+      studentCode: payload?.student_code,
+      visitorName: payload?.visitor_name,
+    };
+  },
+
+  async fetchStudentVisitors(): Promise<{
+    data: StudentVisitor[];
+    error?: string;
+  }> {
+    if (!supabase) return { data: [], error: "Supabase not configured." };
+    const { data, error } = await supabase
+      .from("student_visitors")
+      .select("*")
+      .order("last_visited_at", { ascending: false })
+      .limit(200);
+
+    if (error) return { data: [], error: error.message };
+    return { data: ((data ?? []) as VisitorRow[]).map(mapVisitor) };
+  },
+
+  async setStudentVisitorBlocked(
+    visitorId: string,
+    blocked: boolean
+  ): Promise<{ ok: boolean; error?: string }> {
+    if (!supabase) return { ok: false, error: "Supabase not configured." };
+    const { error } = await supabase
+      .from("student_visitors")
+      .update({ is_blocked: blocked })
+      .eq("id", visitorId);
+
+    if (error) return { ok: false, error: error.message };
+    return { ok: true };
+  },
+
+  async removeStudentVisitor(
+    visitorId: string
+  ): Promise<{ ok: boolean; error?: string }> {
+    if (!supabase) return { ok: false, error: "Supabase not configured." };
+    const { error } = await supabase
+      .from("student_visitors")
+      .delete()
+      .eq("id", visitorId);
+
+    if (error) return { ok: false, error: error.message };
+    return { ok: true };
   },
 };

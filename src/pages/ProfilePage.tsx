@@ -16,18 +16,83 @@ import { useResourceActions } from "@/hooks/useResourceActions";
 import { formatDisplayDate, getInitials } from "@/lib/format";
 
 export const ProfilePage: React.FC = () => {
-  const { currentUser, settings, resources, updateOwnProfile } = usePlatform();
+  const {
+    currentUser,
+    studentName,
+    setStudentSessionName,
+    clearStudentSession,
+    pushToast,
+    settings,
+    resources,
+    updateOwnProfile,
+  } = usePlatform();
   const { previewResource, setPreviewResource, handleDownload } =
     useResourceActions();
 
-  const [fullName, setFullName] = useState(currentUser?.fullName ?? "");
+  const [fullName, setFullName] = useState(
+    currentUser?.fullName ?? studentName ?? ""
+  );
   const [division, setDivision] = useState(currentUser?.division ?? "");
   const [academicYear, setAcademicYear] = useState(
     currentUser?.academicYear ?? ""
   );
   const [bio, setBio] = useState(currentUser?.bio ?? "");
 
-  if (!currentUser) return null;
+  if (!currentUser) {
+    return (
+      <DashboardLayout
+        title="Student Profile"
+        subtitle="Manage your saved display name on this device"
+      >
+        <Card className="mx-auto max-w-lg">
+          <CardHeader className="border-b border-[#262626] pb-4">
+            <CardTitle className="flex items-center gap-2 text-base">
+              <UserIcon className="h-4.5 w-4.5 text-[#B6FF00]" />
+              Saved Student Name
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-4 p-6">
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (fullName.trim().length < 2) return;
+                setStudentSessionName(fullName.trim());
+                pushToast({
+                  title: "Name Updated",
+                  description: `Saved as ${fullName.trim()} on this device.`,
+                  variant: "success",
+                });
+              }}
+              className="space-y-4"
+            >
+              <div className="space-y-1.5">
+                <Label htmlFor="guest-name">Name</Label>
+                <Input
+                  id="guest-name"
+                  value={fullName}
+                  onChange={(e) => setFullName(e.target.value)}
+                  required
+                />
+              </div>
+              <div className="flex flex-wrap gap-2.5">
+                <Button type="submit">
+                  <Save className="h-4 w-4" />
+                  Save Name
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => clearStudentSession()}
+                >
+                  Sign Out / Clear Name
+                </Button>
+              </div>
+            </form>
+          </CardContent>
+        </Card>
+      </DashboardLayout>
+    );
+  }
 
   const uploadedResources = resources.filter(
     (r) => r.uploadedById === currentUser.id

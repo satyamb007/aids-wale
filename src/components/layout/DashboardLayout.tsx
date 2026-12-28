@@ -52,15 +52,22 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
   actions,
   children,
 }) => {
-  const { currentUser, logout } = usePlatform();
+  const { currentUser, studentName, studentCode, logout } = usePlatform();
   const [collapsed, setCollapsed] = useState(false);
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
   const location = useLocation();
   const navigate = useNavigate();
 
-  const handleLogout = () => {
-    logout();
-    navigate("/");
+  const displayName = currentUser?.fullName ?? studentName ?? "Student";
+  const displaySub = currentUser
+    ? `${currentUser.division} · ${currentUser.studentId}`
+    : studentCode
+      ? `AI & Data Science · ${studentCode}`
+      : "AI & Data Science";
+
+  const handleLogout = async () => {
+    await logout();
+    navigate(currentUser?.role === "admin" ? "/" : "/register");
   };
 
   const renderNavItems = (isMobile = false) => (
@@ -125,17 +132,17 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
 
           {/* User Footer */}
           <div className="border-t border-[#262626] p-3">
-            {currentUser && !collapsed && (
+            {!collapsed && (
               <div className="mb-3 flex items-center gap-2.5 rounded-xl border border-[#262626] bg-[#121212] p-2.5">
                 <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#B6FF00]/15 font-mono text-xs font-semibold text-[#B6FF00]">
-                  {getInitials(currentUser.fullName)}
+                  {getInitials(displayName)}
                 </div>
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-xs font-semibold text-white">
-                    {currentUser.fullName}
+                    {displayName}
                   </p>
                   <p className="truncate font-mono text-[10px] text-[#A1A1AA]">
-                    {currentUser.division} · {currentUser.studentId}
+                    {displaySub}
                   </p>
                 </div>
               </div>
@@ -149,7 +156,11 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
               )}
             >
               <LogOut className="h-4 w-4 shrink-0" />
-              {!collapsed && <span>Logout</span>}
+              {!collapsed && (
+                <span>
+                  {studentName && !currentUser ? "Change Name / Sign Out" : "Logout"}
+                </span>
+              )}
             </button>
           </div>
         </aside>

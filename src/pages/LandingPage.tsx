@@ -27,11 +27,12 @@ import { RESOURCE_CATEGORIES, SEMESTERS, SUBJECTS_BY_SEMESTER } from "@/data/cur
 import { formatBytes, formatDisplayDate } from "@/lib/format";
 
 export const LandingPage: React.FC = () => {
-  const { currentUser, approvedMembers, resources } = usePlatform();
+  const { currentUser, studentName, approvedMembers, resources } = usePlatform();
 
   const isApprovedOrAdmin =
     currentUser?.role === "admin" ||
-    (currentUser?.role === "student" && currentUser.status === "approved");
+    (currentUser?.role === "student" && currentUser.status === "approved") ||
+    Boolean(studentName);
 
   const hasLiveStats = approvedMembers.length > 0 || resources.length > 0;
   const recentResources = resources.slice(0, 3);
@@ -40,11 +41,9 @@ export const LandingPage: React.FC = () => {
   const joinTarget =
     currentUser?.role === "admin"
       ? "/admin"
-      : currentUser?.status === "approved"
-        ? "/dashboard"
-        : currentUser?.status === "pending"
-          ? "/pending-approval"
-          : "/register";
+      : isApprovedOrAdmin
+        ? "/notes"
+        : "/register";
 
   const features = [
     {

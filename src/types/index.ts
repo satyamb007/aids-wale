@@ -92,3 +92,12 @@ export interface ToastItem {
   variant?: "default" | "success" | "error";
 }
 
+export interface StudentVisitor {
+  id: string;
+  studentCode: string;
+  visitorName: string;
+  isBlocked: boolean;
+  firstVisitedAt: string;
+  lastVisitedAt: string;
+}
+

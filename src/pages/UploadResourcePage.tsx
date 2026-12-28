@@ -28,7 +28,7 @@ import { cn } from "@/lib/utils";
 import type { ResourceCategory } from "@/types";
 
 export const UploadResourcePage: React.FC = () => {
-  const { currentUser, settings, uploadResource } = usePlatform();
+  const { currentUser, studentName, settings, uploadResource } = usePlatform();
   const [searchParams] = useSearchParams();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -62,7 +62,7 @@ export const UploadResourcePage: React.FC = () => {
   const [error, setError] = useState("");
   const [uploadedTitle, setUploadedTitle] = useState("");
 
-  if (!currentUser) return null;
+  const uploaderDisplayName = currentUser?.fullName ?? studentName ?? "Student";
 
   const handleSemesterChange = (nextSem: number) => {
     setSemester(nextSem);
@@ -174,7 +174,7 @@ export const UploadResourcePage: React.FC = () => {
                 New PDF Submission
               </CardTitle>
               <Badge className="font-mono text-[10px]">
-                Uploader: {currentUser.fullName}
+                Uploader: {uploaderDisplayName}
               </Badge>
             </div>
           </CardHeader>
@@ -197,7 +197,7 @@ export const UploadResourcePage: React.FC = () => {
                     </p>
                     <p className="mt-0.5 text-[#A1A1AA]">
                       Now visible in the library attributed to{" "}
-                      {currentUser.fullName}.
+                      {uploaderDisplayName}.
                     </p>
                   </div>
                 </div>
@@ -402,10 +402,9 @@ export const UploadResourcePage: React.FC = () => {
               )}
 
               <div className="rounded-xl border border-[#262626] bg-[#101010] p-3.5 text-xs text-[#A1A1AA]">
-                Attribution &amp; Storage Note: Uploaded files are stored in
-                local frontend session state (with inline preview for files up
-                to 2.5 MB). Connect backend object storage for multi-user
-                persistence across devices.
+                Attribution &amp; Storage: This resource will be published under{" "}
+                <strong className="text-white">{uploaderDisplayName}</strong>{" "}
+                and become immediately visible to students in the library.
               </div>
 
               <Button
