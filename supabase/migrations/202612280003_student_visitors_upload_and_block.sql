@@ -27,7 +27,7 @@ CREATE POLICY "visitors_update_admin_only"
   USING (public.is_admin())
   WITH CHECK (public.is_admin());
 
--- 2. Update visitor RPCs to handle student_code & is_blocked
+-- 2. Update visitor RPCs to handle NULL token, student_code & is_blocked
 CREATE OR REPLACE FUNCTION public.register_student_visitor(
   p_visitor_token uuid,
   p_visitor_name text
@@ -43,6 +43,10 @@ DECLARE
   v_row public.student_visitors%ROWTYPE;
   v_code text;
 BEGIN
+  IF p_visitor_token IS NULL THEN
+    RAISE EXCEPTION 'Visitor session token is required.';
+  END IF;
+
   IF char_length(v_clean) < 2 OR char_length(v_clean) > 80 THEN
     RAISE EXCEPTION 'Visitor name must be between 2 and 80 characters.';
   END IF;
@@ -125,7 +129,7 @@ BEGIN
 END;
 $$;
 
--- Helper for Storage RLS: verifies upload path belongs to an active, non-blocked visitor token
+-- Helper for Storage RLS: verifies upload path is a PDF inside an active, non-blocked visitor folder
 CREATE OR REPLACE FUNCTION public.is_active_visitor_folder(object_name text)
 RETURNS boolean
 LANGUAGE plpgsql
@@ -137,8 +141,16 @@ DECLARE
   v_parts text[];
   v_token uuid;
 BEGIN
+  IF object_name IS NULL OR object_name LIKE '%..%' THEN
+    RETURN false;
+  END IF;
+
+  IF lower(right(trim(object_name), 4)) <> '.pdf' THEN
+    RETURN false;
+  END IF;
+
   v_parts := storage.foldername(object_name);
-  IF array_length(v_parts, 1) < 2 OR v_parts[1] <> 'visitors' THEN
+  IF array_length(v_parts, 1) <> 2 OR v_parts[1] <> 'visitors' THEN
     RETURN false;
   END IF;
 
@@ -238,13 +250,17 @@ CREATE OR REPLACE FUNCTION public.create_student_resource(
 RETURNS public.resources
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, storage
 AS $$
 DECLARE
   v_visitor public.student_visitors%ROWTYPE;
   v_max_mb integer;
   v_row public.resources%ROWTYPE;
 BEGIN
+  IF p_visitor_token IS NULL THEN
+    RAISE EXCEPTION 'Visitor session token is required.';
+  END IF;
+
   SELECT * INTO v_visitor
   FROM public.student_visitors
   WHERE visitor_token = p_visitor_token;
@@ -257,22 +273,51 @@ BEGIN
     RAISE EXCEPTION 'Your access has been blocked by the administrator.';
   END IF;
 
+  IF trim(coalesce(p_title, '')) = '' OR char_length(trim(p_title)) > 200 THEN
+    RAISE EXCEPTION 'Document title is required (max 200 characters).';
+  END IF;
+
+  IF p_semester IS NULL OR p_semester NOT BETWEEN 1 AND 8 THEN
+    RAISE EXCEPTION 'Valid semester (1-8) is required.';
+  END IF;
+
+  IF trim(coalesce(p_subject, '')) = ''
+     OR trim(coalesce(p_unit, '')) = ''
+     OR trim(coalesce(p_category, '')) = ''
+     OR trim(coalesce(p_academic_year, '')) = '' THEN
+    RAISE EXCEPTION 'Subject, unit, category, and academic year are required.';
+  END IF;
+
   SELECT max_upload_size_mb INTO v_max_mb
   FROM public.platform_settings
   WHERE id = 1;
 
   v_max_mb := COALESCE(v_max_mb, 15);
 
-  IF p_file_size_bytes <= 0 OR p_file_size_bytes > (v_max_mb::bigint * 1024 * 1024) THEN
+  IF p_file_size_bytes IS NULL
+     OR p_file_size_bytes <= 0
+     OR p_file_size_bytes > (v_max_mb::bigint * 1024 * 1024) THEN
     RAISE EXCEPTION 'File size exceeds the configured % MB limit.', v_max_mb;
   END IF;
 
-  IF lower(right(trim(p_file_name), 4)) <> '.pdf' THEN
+  IF trim(coalesce(p_file_name, '')) = '' OR lower(right(trim(p_file_name), 4)) <> '.pdf' THEN
     RAISE EXCEPTION 'Only PDF files are allowed.';
   END IF;
 
-  IF p_file_path NOT LIKE ('visitors/' || p_visitor_token::text || '/%') THEN
+  IF p_file_path IS NULL
+     OR p_file_path LIKE '%..%'
+     OR lower(right(trim(p_file_path), 4)) <> '.pdf'
+     OR p_file_path NOT LIKE ('visitors/' || p_visitor_token::text || '/%') THEN
     RAISE EXCEPTION 'Invalid file path for this student session.';
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1
+    FROM storage.objects
+    WHERE bucket_id = 'academic-resources'
+      AND name = p_file_path
+  ) THEN
+    RAISE EXCEPTION 'Uploaded PDF file not found in academic-resources storage.';
   END IF;
 
   INSERT INTO public.resources (
@@ -295,11 +340,11 @@ BEGIN
     trim(p_title),
     COALESCE(trim(p_description), ''),
     p_semester,
-    p_subject,
-    p_unit,
-    p_category,
-    p_academic_year,
-    p_file_name,
+    trim(p_subject),
+    trim(p_unit),
+    trim(p_category),
+    trim(p_academic_year),
+    trim(p_file_name),
     p_file_path,
     'PDF',
     p_file_size_bytes,

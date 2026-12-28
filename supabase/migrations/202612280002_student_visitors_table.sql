@@ -20,6 +20,24 @@ ALTER TABLE public.student_visitors
 ALTER TABLE public.student_visitors
   ADD COLUMN IF NOT EXISTS last_visited_at timestamptz NOT NULL DEFAULT now();
 
+DO $$
+BEGIN
+  IF EXISTS (
+    SELECT 1
+    FROM information_schema.columns
+    WHERE table_schema = 'public'
+      AND table_name = 'student_visitors'
+      AND column_name = 'visited_at'
+  ) THEN
+    EXECUTE '
+      UPDATE public.student_visitors
+      SET first_visited_at = COALESCE(visited_at, first_visited_at),
+          last_visited_at = COALESCE(visited_at, last_visited_at)
+      WHERE visited_at IS NOT NULL
+    ';
+  END IF;
+END $$;
+
 UPDATE public.student_visitors
 SET visitor_token = gen_random_uuid()
 WHERE visitor_token IS NULL;
@@ -65,6 +83,10 @@ DECLARE
   v_clean text := trim(coalesce(p_visitor_name, ''));
   v_row public.student_visitors%ROWTYPE;
 BEGIN
+  IF p_visitor_token IS NULL THEN
+    RAISE EXCEPTION 'Visitor session token is required.';
+  END IF;
+
   IF char_length(v_clean) < 2 OR char_length(v_clean) > 80 THEN
     RAISE EXCEPTION 'Visitor name must be between 2 and 80 characters.';
   END IF;
