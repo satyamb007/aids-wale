@@ -38,14 +38,14 @@ export const UploadResourcePage: React.FC = () => {
     ? (searchParams.get("category") as ResourceCategory)
     : "PDF Notes";
 
-  const [semester, setSemester] = useState<number>(2);
+  const [semester, setSemester] = useState<number>(4);
   const subjects = useMemo(
     () => SUBJECTS_BY_SEMESTER[semester] ?? [],
     [semester]
   );
 
   const [subject, setSubject] = useState<string>(
-    () => SUBJECTS_BY_SEMESTER[2]?.[1]?.name ?? SUBJECTS_BY_SEMESTER[2]?.[0]?.name ?? ""
+    () => SUBJECTS_BY_SEMESTER[4]?.[0]?.name ?? ""
   );
   const [title, setTitle] = useState("");
   const [unit, setUnit] = useState<string>(UNITS[0]);

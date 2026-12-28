@@ -171,18 +171,19 @@ export const StudentDashboardPage: React.FC = () => {
             </Link>
           </CardHeader>
           <CardContent>
-            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-5">
               {SEMESTERS.map((sem) => {
                 const count = resources.filter((r) => r.semester === sem).length;
                 const subjectCount = (SUBJECTS_BY_SEMESTER[sem] ?? []).length;
+
                 return (
                   <Link
                     key={sem}
                     to={`/notes?semester=${sem}`}
-                    className="rounded-xl border border-[#262626] bg-[#101010] p-3 transition-colors hover:border-[#B6FF00]/45"
+                    className="rounded-xl border border-[#262626] bg-[#101010] p-3 transition-all duration-200 hover:border-[#B6FF00]/45 hover:shadow-[0_0_20px_rgba(182,255,0,0.08)] active:scale-[0.98]"
                   >
                     <p className="font-mono text-xs font-semibold text-[#B6FF00]">
-                      SEM {sem}
+                      Semester {sem}
                     </p>
                     <p className="mt-1 text-xs text-white">
                       {count} {count === 1 ? "file" : "files"}

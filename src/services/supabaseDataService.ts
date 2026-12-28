@@ -369,4 +369,23 @@ export const supabaseDataService = {
     if (error || !data?.signedUrl) return null;
     return data.signedUrl;
   },
+
+  async downloadResourceBlob(
+    filePath: string
+  ): Promise<{ blob: Blob | null; error?: string }> {
+    if (!supabase || !filePath) {
+      return { blob: null, error: "Supabase Storage is not configured." };
+    }
+    const { data, error } = await supabase.storage
+      .from(STORAGE_BUCKET)
+      .download(filePath);
+
+    if (error || !data) {
+      return {
+        blob: null,
+        error: error?.message ?? "Failed to download file from private storage.",
+      };
+    }
+    return { blob: data };
+  },
 };

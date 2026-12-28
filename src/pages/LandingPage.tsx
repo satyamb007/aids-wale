@@ -282,7 +282,7 @@ export const LandingPage: React.FC = () => {
               Academic Architecture
             </Badge>
             <h2 className="font-display text-3xl font-bold tracking-tight sm:text-4xl">
-              Eight semesters. Seven resource categories.
+              Semesters 4–8. Seven resource categories.
             </h2>
             <p className="mt-3 text-sm text-[#A1A1AA] sm:text-base">
               Public visitors can inspect our curriculum organization below.
@@ -303,35 +303,36 @@ export const LandingPage: React.FC = () => {
             ))}
           </div>
 
-          <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
             {SEMESTERS.map((sem) => {
               const subjects = SUBJECTS_BY_SEMESTER[sem] ?? [];
               const semCount = resources.filter((r) => r.semester === sem).length;
               return (
-                <Card key={sem} className="bg-[#121212]/90">
-                  <CardContent className="p-5">
-                    <div className="flex items-center justify-between">
-                      <span className="font-mono text-xs font-semibold text-[#B6FF00]">
-                        SEMESTER {sem}
-                      </span>
-                      <span className="font-mono text-[11px] text-[#A1A1AA]">
-                        {semCount} {semCount === 1 ? "file" : "files"}
-                      </span>
-                    </div>
-                    <ul className="mt-3 space-y-1.5 text-xs text-[#A1A1AA]">
-                      {subjects.slice(0, 3).map((sub) => (
-                        <li key={sub.code} className="truncate text-[#E4E4E7]">
-                          · {sub.name}
-                        </li>
-                      ))}
-                      {subjects.length > 3 && (
-                        <li className="font-mono text-[11px] text-[#71717A]">
-                          +{subjects.length - 3} more subject
-                        </li>
-                      )}
-                    </ul>
-                  </CardContent>
-                </Card>
+                <Link
+                  key={sem}
+                  to={isApprovedOrAdmin ? `/subjects?semester=${sem}` : "/register"}
+                  className="group block rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B6FF00]/60"
+                >
+                  <Card className="h-full bg-[#121212]/90 transition-all duration-200 group-hover:border-[#B6FF00]/45 group-hover:shadow-[0_0_24px_rgba(182,255,0,0.08)]">
+                    <CardContent className="p-5">
+                      <div className="flex items-center justify-between">
+                        <span className="font-mono text-xs font-semibold text-[#B6FF00]">
+                          SEMESTER {sem}
+                        </span>
+                        <span className="font-mono text-[11px] text-[#A1A1AA]">
+                          {semCount} {semCount === 1 ? "file" : "files"}
+                        </span>
+                      </div>
+                      <ul className="mt-3 space-y-1.5 text-xs text-[#A1A1AA]">
+                        {subjects.map((sub) => (
+                          <li key={sub.code} className="truncate text-[#E4E4E7]">
+                            · {sub.name}
+                          </li>
+                        ))}
+                      </ul>
+                    </CardContent>
+                  </Card>
+                </Link>
               );
             })}
           </div>
@@ -519,6 +520,32 @@ export const LandingPage: React.FC = () => {
                   </Link>
                 </Button>
               </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* CREATOR CREDIT */}
+      <section className="relative z-10 border-t border-[#262626]/80 bg-[#050505]/95 py-10">
+        <div className="mx-auto flex max-w-7xl justify-center px-4 sm:px-6 lg:px-8">
+          <div className="inline-flex items-center gap-4 rounded-full border border-[#262626] bg-[#121212]/90 px-4 py-2.5 pr-6 shadow-[0_0_24px_rgba(182,255,0,0.08)]">
+            <div className="h-12 w-12 shrink-0 overflow-hidden rounded-full border-2 border-[#B6FF00]/60 bg-[#101010] sm:h-14 sm:w-14">
+              <img
+                src="/satyam-birari.png"
+                alt="Satyam Birari"
+                className="h-full w-full object-cover object-top"
+              />
+            </div>
+            <div className="text-left">
+              <p className="font-mono text-xs tracking-wide text-[#A1A1AA] sm:text-sm">
+                Created by{" "}
+                <span className="font-semibold text-[#B6FF00]">
+                  Satyam Birari
+                </span>
+              </p>
+              <p className="mt-0.5 font-mono text-[10px] uppercase tracking-[0.14em] text-[#71717A]">
+                AI &amp; Data Science · AIDS WALE
+              </p>
             </div>
           </div>
         </div>

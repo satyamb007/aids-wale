@@ -196,5 +196,29 @@ export const authService = {
 
     return { ok: true as const, data };
   },
+
+  async sendMemberReauthLink(email: string) {
+    if (!supabase) {
+      return {
+        ok: false as const,
+        message:
+          "Supabase publishable key is not configured yet in .env.local.",
+      };
+    }
+
+    const { error } = await supabase.auth.signInWithOtp({
+      email: email.trim().toLowerCase(),
+      options: {
+        shouldCreateUser: false,
+        emailRedirectTo: `${window.location.origin}/auth/callback`,
+      },
+    });
+
+    if (error) {
+      return { ok: false as const, message: error.message };
+    }
+
+    return { ok: true as const };
+  },
 };
 
